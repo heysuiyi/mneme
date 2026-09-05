@@ -19,6 +19,9 @@ jobs:
     # The runner must be installed on the target server and have Docker Compose access.
     runs-on: [self-hosted, linux, production]
     timeout-minutes: 15
+    env:
+      # Persistent, Git-ignored server configuration. It is mounted read-only.
+      MNEME_CONFIG_DIR: /opt/apps/mneme/config
     if: >-
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.head_branch == 'main'
@@ -31,11 +34,8 @@ jobs:
           # config/.env is intentionally ignored and is managed on the server.
           clean: false
 
-      - name: Start backing services
-        run: docker compose -f docker/docker-compose.yml up -d --wait elasticsearch postgres
-
       - name: Run database migrations
-        run: docker compose -f docker/docker-compose.yml run --rm --no-deps api npm run db:migrate
+        run: docker compose -f docker/docker-compose.yml run --rm --build api npm run db:migrate
 
       - name: Build and start application
         run: docker compose -f docker/docker-compose.yml up -d --build api
