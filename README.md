@@ -19,6 +19,19 @@ npm run dev
 
 MCP 随 HTTP 服务一起提供，端点为 `https://<你的域名>/mcp`。部署到公网前，必须在反向代理或 API gateway 层为该端点配置认证与 HTTPS。
 
+## GitHub Actions 部署
+
+`/health` 是轻量存活/就绪检查端点，应用完成 Elasticsearch index 初始化后返回 `200` 和 `{"ok":true}`。
+
+仓库包含两个工作流：推送 `main` 后，`CI` 先构建并测试；成功后 `Deploy` 会在带有 `self-hosted`、`linux`、`production` 标签的 runner 上部署对应提交。该 runner 应安装 Docker Compose，并且工作目录内须预先保存不受 Git 管理的 `config/.env`。容器内访问依赖服务时，请在该文件中使用 Compose 服务名：
+
+```text
+ELASTICSEARCH_NODE=http://elasticsearch:9200
+DATABASE_URL=postgresql://mneme:mneme@postgres:5432/mneme
+```
+
+部署会等待 PostgreSQL 和 Elasticsearch 就绪、执行可重复的数据库迁移、构建并启动 API，最后以 `curl` 验证 `http://127.0.0.1:3000/health`。Compose 也会把同一端点作为 API 容器的 Docker healthcheck。需要从公网探测时，可在反向代理中将同一路径转发到 API。
+
 ## API 示例
 
 ```powershell

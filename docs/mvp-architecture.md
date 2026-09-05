@@ -316,3 +316,9 @@ volumes:
 其中 `/app` 是容器内应用的工作目录；请按实际镜像中的工作目录调整。挂载文件中应包含 `config/.env`，且不得将密钥提交到代码仓库。
 
 `npm run db:migrate` 可重复执行，负责创建目标数据库（账号具备 `CREATEDB` 权限时）并按顺序应用 schema migrations。服务端 MCP URL 为 `https://<host>/mcp`，不依赖任何本地目录。
+
+### Health check 与自动部署
+
+`GET /health` 不访问外部依赖；应用已完成启动阶段的 Elasticsearch index 初始化后，它返回 HTTP `200` 和 `{ "ok": true }`。可将该端点用于容器外的发布后验证或反向代理健康检查。
+
+`.github/workflows/deploy.yml` 仅在 `main` 的 `CI` 工作流成功后运行。它要求目标服务器上的 GitHub self-hosted runner 具有 `self-hosted`、`linux`、`production` 标签以及 Docker Compose 权限。部署使用服务器工作目录中保留的、Git 忽略的 `config/.env`；在 Compose 网络中，`ELASTICSEARCH_NODE` 和 `DATABASE_URL` 分别应指向 `elasticsearch` 与 `postgres` 服务名。流程为：等待依赖服务就绪 → 执行 `db:migrate` → `docker compose up -d --build api` → `curl --fail http://127.0.0.1:3000/health`。Compose 同时将该端点配置为 API 容器的 Docker healthcheck。

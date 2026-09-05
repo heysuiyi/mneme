@@ -1,0 +1,7 @@
+node_modules
+dist
+config/.env
+.git
+.github
+.idea
+uploads
