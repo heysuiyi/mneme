@@ -319,6 +319,8 @@ volumes:
 
 ### Health check 与自动部署
 
-`GET /health` 不访问外部依赖；应用已完成启动阶段的 Elasticsearch index 初始化后，它返回 HTTP `200` 和 `{ "ok": true }`。可将该端点用于容器外的发布后验证或反向代理健康检查。
+`GET /health` 不访问外部依赖；应用已完成启动阶段的 Elasticsearch index 初始化后，它返回 HTTP `200` ，统一 Result 的 `data` 为 `{ "ok": true }`。可将该端点用于容器外的发布后验证或反向代理健康检查。
 
 `.github/workflows/deploy.yml` 仅在 `master` 的 `CI` 工作流成功后运行。它要求目标服务器上的 GitHub self-hosted runner 具有 `self-hosted`、`linux`、`production` 标签以及 Docker Compose 权限。部署只运行 Mneme API，不会创建 Elasticsearch 或 PostgreSQL 容器。它会将服务器上 Git 忽略的 `/opt/apps/mneme/config/.env` 目录只读挂载进容器；其中 `ELASTICSEARCH_NODE` 和 `DATABASE_URL` 必须使用共享服务的网络可达 DNS 名称或内网 IP。流程为：执行 `db:migrate` → `docker compose up -d --build api` → `curl --fail http://127.0.0.1:3010/health`。Compose 同时将该端点配置为 API 容器的 Docker healthcheck。
+
+当前 REST 传输层采用统一 Result 封装，以上业务数据形状位于 `data` 下，具体响应与状态码以 [接口文档](./api.md) 和 [Result 与异常管理](./result.md) 为准。

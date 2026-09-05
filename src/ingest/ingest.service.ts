@@ -1,3 +1,4 @@
+import { AppError } from '../http/errors.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { chunkText } from './chunker.js';
 import type { EmbeddingProvider } from '../embedding/embedding.service.js';
@@ -9,14 +10,21 @@ export interface IngestResult { documentId: string; status: 'indexed' | 'duplica
 
 export function normalize(text: string): string { return text.replace(/\r\n?/g, '\n').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim(); }
 export function sha256(value: string): string { return createHash('sha256').update(value).digest('hex'); }
-export function normalizedUrl(url: string): string { const parsed = new URL(url); parsed.hash = ''; return parsed.toString(); }
+export function normalizedUrl(url: string): string {
+  try {
+    const parsed = new URL(url);
+    if (!['http:', 'https:'].includes(parsed.protocol)) throw new AppError('URL_INVALID');
+    parsed.hash = '';
+    return parsed.toString();
+  } catch (cause) { throw new AppError('URL_INVALID', { cause }); }
+}
 
 export class IngestService {
   constructor(private readonly embeddings: EmbeddingProvider, private readonly elasticsearch: ElasticsearchService) {}
 
   async ingest(input: IngestInput): Promise<IngestResult> {
     const content = normalize(input.content);
-    if (!content) throw new Error('Content is empty after normalization');
+    if (!content) throw new AppError('CONTENT_EMPTY');
     const contentHash = sha256(content);
     const documentId = input.documentId ?? randomUUID();
     // Check the URL's own prior revision first. A changed URL must never retain stale chunks.

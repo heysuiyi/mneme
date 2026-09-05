@@ -1,3 +1,4 @@
+import { AppError } from '../http/errors.js';
 import Parser from 'rss-parser';
 import { IngestService, normalizedUrl } from '../ingest/ingest.service.js';
 import { RssRepository } from './rss.repository.js';
@@ -19,14 +20,14 @@ export class RssService {
 
   async syncFeed(id: string): Promise<{ fetched: number; queued: number; notModified: boolean }> {
     const feed = await this.repository.getFeed(id);
-    if (!feed) throw new Error('RSS feed not found');
-    if (!feed.enabled) throw new Error('RSS feed is disabled');
+    if (!feed) throw new AppError('RSS_FEED_NOT_FOUND');
+    if (!feed.enabled) throw new AppError('RSS_FEED_DISABLED');
     try {
-      const response = await fetch(feed.url, { headers: { Accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml', ...(feed.etag ? { 'If-None-Match': feed.etag } : {}), ...(feed.lastModified ? { 'If-Modified-Since': feed.lastModified } : {}) } });
+      const response = await fetch(feed.url, { headers: { Accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml', ...(feed.etag ? { 'If-None-Match': feed.etag } : {}), ...(feed.lastModified ? { 'If-Modified-Since': feed.lastModified } : {}) } }).catch((cause: unknown) => { throw new AppError('RSS_FETCH_FAILED', { cause }); });
       if (response.status === 304) { await this.repository.updateFetchResult(id, {}); return { fetched: 0, queued: 0, notModified: true }; }
-      if (!response.ok) throw new Error(`RSS fetch failed (${response.status})`);
-      const xml = await response.text();
-      const parsed = await parser.parseString(xml);
+      if (!response.ok) throw new AppError('RSS_FETCH_FAILED');
+      const xml = await response.text().catch((cause: unknown) => { throw new AppError('RSS_FETCH_FAILED', { cause }); });
+      const parsed = await parser.parseString(xml).catch((cause: unknown) => { throw new AppError('RSS_FETCH_FAILED', { cause }); });
       const items = parsed.items ?? [];
       for (const [index, item] of items.entries()) {
         const guid = item.guid ?? item.id ?? item.link ?? `${feed.url}#${index}:${item.title ?? ''}`;

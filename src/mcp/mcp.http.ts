@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import type { createServices } from '../app.js';
 import { createMcpServer } from './mcp.server.js';
+import { AppError } from '../http/errors.js';
 
 type Services = ReturnType<typeof createServices>;
 type Session = { transport: StreamableHTTPServerTransport };
@@ -16,7 +17,7 @@ export function mcpHttpRouter(services: Services): Router {
       const requestedSessionId = req.header('mcp-session-id');
       if (requestedSessionId) {
         const session = sessions.get(requestedSessionId);
-        if (!session) return res.status(404).json({ error: 'Unknown MCP session' });
+        if (!session) throw new AppError('MCP_SESSION_NOT_FOUND');
         await session.transport.handleRequest(req, res, req.body);
         return;
       }
@@ -32,7 +33,7 @@ export function mcpHttpRouter(services: Services): Router {
   router.get('/', async (req, res, next) => {
     try {
       const session = sessions.get(req.header('mcp-session-id') ?? '');
-      if (!session) return res.status(400).json({ error: 'MCP session ID is required' });
+      if (!session) throw new AppError(req.header('mcp-session-id') ? 'MCP_SESSION_NOT_FOUND' : 'MCP_SESSION_REQUIRED');
       await session.transport.handleRequest(req, res);
     } catch (error) { next(error); }
   });
@@ -40,7 +41,7 @@ export function mcpHttpRouter(services: Services): Router {
     try {
       const sessionId = req.header('mcp-session-id') ?? '';
       const session = sessions.get(sessionId);
-      if (!session) return res.status(404).json({ error: 'Unknown MCP session' });
+      if (!session) throw new AppError('MCP_SESSION_NOT_FOUND');
       await session.transport.handleRequest(req, res);
       sessions.delete(sessionId);
     } catch (error) { next(error); }

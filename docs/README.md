@@ -31,6 +31,7 @@ Text / URL / Markdown
 | 文档 | 内容 |
 |---|---|
 | [V0.1 MVP 架构与契约](./mvp-architecture.md) | 输入、数据模型、API、MCP、检索、去重、评测与验收标准 |
+| [接口文档](./api.md) | 当前 HTTP API、RSS 管理接口、错误约定与 MCP Streamable HTTP 用法 |
 | [日志管理](./logging.md) | 日志契约、HTTP/MCP/RSS 关联、容器轮转、查询与后续采集规划 |
 
 ## 配置与部署
@@ -64,3 +65,7 @@ Text / URL / Markdown
 - 已实现行为以代码和测试为准；规划内容必须标记 `Proposed`。
 - 改动 API、ES mapping、数据去重语义或 MCP 返回格式时，同步更新专题文档。
 - V0.1 范围外能力先作为提案记录，不能隐式扩张 MVP 边界。
+
+## 响应与异常契约
+
+[Result 与异常管理](./result.md) 说明统一响应、中文错误码、异常分层和客户端迁移方式；接口实例见 [接口文档](./api.md)。

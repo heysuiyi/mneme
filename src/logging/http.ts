@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
-import type { RequestHandler, ErrorRequestHandler } from 'express';
-import { ZodError } from 'zod';
+import type { RequestHandler } from 'express';
 import { createLogger, withLogContext } from './logger.js';
 
 const logger = createLogger('http');
@@ -36,15 +35,5 @@ export const requestLogging: RequestHandler = (req, res, next) => {
   });
 };
 
-export const errorLogging: ErrorRequestHandler = (error: unknown, _req, res, next) => {
-  const parserError = error as { status?: number; type?: string } | null;
-  const statusCode = error instanceof ZodError ? 400
-    : parserError?.type === 'entity.parse.failed' ? 400
-    : parserError?.type === 'entity.too.large' ? 413 : 500;
-  logger[statusCode >= 500 ? 'error' : 'warn']('http.request.failed', { statusCode, error });
-  if (res.headersSent) { next(error); return; }
-  res.status(statusCode).json({
-    error: statusCode === 500 ? 'Internal server error' : statusCode === 413 ? 'Request body too large' : 'Invalid request',
-    requestId: res.getHeader('X-Request-Id'),
-  });
-};
+// Compatibility export; exception policy lives in the HTTP layer.
+export { errorHandler as errorLogging } from '../http/error-handler.js';

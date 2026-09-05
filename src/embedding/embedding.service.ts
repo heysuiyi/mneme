@@ -1,3 +1,4 @@
+import { AppError } from '../http/errors.js';
 import OpenAI from 'openai';
 import { config } from '../config.js';
 
@@ -8,7 +9,12 @@ export interface EmbeddingProvider {
 export class OpenAICompatibleEmbeddingProvider implements EmbeddingProvider {
   private readonly client = new OpenAI({ baseURL: config.embeddingBaseUrl, apiKey: config.embeddingApiKey });
 
-  async embed(texts: string[], _textType: 'document' | 'query' = 'document'): Promise<number[][]> {
+  async embed(texts: string[], textType: 'document' | 'query' = 'document'): Promise<number[][]> {
+    try { return await this.embedUnchecked(texts, textType); }
+    catch (cause) { throw new AppError('EMBEDDING_FAILED', { cause }); }
+  }
+
+  private async embedUnchecked(texts: string[], _textType: 'document' | 'query'): Promise<number[][]> {
     if (texts.length === 0) return [];
     const response = await this.client.embeddings.create({
       model: config.embeddingModel,
@@ -32,6 +38,11 @@ interface DashScopeResponse {
 /** Native DashScope API adapter; supports Qwen query/document embedding modes. */
 export class DashScopeEmbeddingProvider implements EmbeddingProvider {
   async embed(texts: string[], textType: 'document' | 'query' = 'document'): Promise<number[][]> {
+    try { return await this.embedUnchecked(texts, textType); }
+    catch (cause) { throw new AppError('EMBEDDING_FAILED', { cause }); }
+  }
+
+  private async embedUnchecked(texts: string[], textType: 'document' | 'query'): Promise<number[][]> {
     const batches: string[][] = [];
     for (let index = 0; index < texts.length; index += 20) batches.push(texts.slice(index, index + 20));
     const vectors: number[][] = [];

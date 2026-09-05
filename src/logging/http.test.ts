@@ -51,7 +51,7 @@ describe('HTTP logging integration', () => {
     const tooLarge = await fetch(`${base}/unknown`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content: 'x'.repeat(200) }) });
     expect(tooLarge.status).toBe(413);
     const failure = await fetch(`${base}/fail`);
-    expect(await failure.json()).toEqual({ error: 'Internal server error', requestId: failure.headers.get('x-request-id') });
+    expect(await failure.json()).toEqual({ code: 'INTERNAL_ERROR', message: '服务内部异常，请稍后重试', data: null, requestId: failure.headers.get('x-request-id') });
     expect(records.filter((record) => record.event === 'http.request.completed')).toHaveLength(4);
     expect(JSON.stringify(records)).not.toMatch(/secret|private-document|forged/);
   });
@@ -75,6 +75,8 @@ describe('HTTP logging integration', () => {
       await client.callTool({ name: 'list_recent', arguments: {} });
       const result = await client.callTool({ name: 'search_knowledge', arguments: { query: 'private query' } });
       expect(result.isError).toBe(true);
+      expect(JSON.stringify(result)).toContain('服务内部异常');
+      expect(JSON.stringify(result)).not.toContain('private');
       const failed = records.find((record) => record.event === 'mcp.tool.failed');
       expect(failed?.requestId).toBeTruthy();
       expect(records).toContainEqual(expect.objectContaining({ event: 'http.request.completed', requestId: failed!.requestId, statusCode: 200, route: '/mcp/' }));

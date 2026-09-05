@@ -1,3 +1,4 @@
+import { AppError } from '../../http/errors.js';
 import * as cheerio from 'cheerio';
 
 export interface ParsedUrl { title?: string; content: string; }
@@ -10,13 +11,13 @@ export async function parseUrl(url: string): Promise<ParsedUrl> {
       Accept: 'text/html,application/xhtml+xml',
       'Accept-Language': 'en-US,en;q=0.9',
     },
-  });
-  if (!response.ok) throw new Error(`Could not fetch URL (${response.status})`);
-  const html = await response.text();
+  }).catch((cause: unknown) => { throw new AppError('URL_FETCH_FAILED', { cause }); });
+  if (!response.ok) throw new AppError('URL_FETCH_FAILED');
+  const html = await response.text().catch((cause: unknown) => { throw new AppError('URL_FETCH_FAILED', { cause }); });
   const $ = cheerio.load(html);
   $('script, style, nav, footer, header, aside, noscript').remove();
   const title = $('title').first().text().trim() || undefined;
   const content = ($('article').first().text() || $('main').first().text() || $('body').text()).trim();
-  if (!content) throw new Error('No readable content found at URL');
+  if (!content) throw new AppError('URL_CONTENT_EMPTY');
   return { title, content };
 }
