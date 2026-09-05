@@ -3,7 +3,12 @@ import { config } from '../config.js';
 import type { KnowledgeChunk } from '../types.js';
 
 export class ElasticsearchService {
-  readonly client = new Client({ node: config.elasticsearchNode });
+  readonly client = new Client({
+    node: config.elasticsearchNode,
+    ...(config.elasticsearchUsername && config.elasticsearchPassword
+      ? { auth: { username: config.elasticsearchUsername, password: config.elasticsearchPassword } }
+      : {}),
+  });
 
   async ensureIndex(): Promise<void> {
     if (await this.client.indices.exists({ index: config.index })) return;
