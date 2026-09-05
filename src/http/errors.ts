@@ -19,6 +19,7 @@ export const errorCatalog = {
   RSS_ITEM_NOT_RETRYABLE: [404, '未找到可重试的失败条目'],
   RSS_FETCH_FAILED: [502, 'RSS 订阅源抓取或解析失败，请稍后重试'],
   EMBEDDING_FAILED: [502, '向量服务暂时不可用，请稍后重试'],
+  SEARCH_TIME_INVALID: [400, '时间参数格式不正确：请使用带时区的 ISO 8601 时间，且 from 必须早于 to'],
   ROUTE_NOT_FOUND: [404, '请求的接口不存在'],
   MCP_SESSION_REQUIRED: [400, '请提供 MCP 会话标识'],
   MCP_SESSION_NOT_FOUND: [404, 'MCP 会话不存在或已失效，请重新连接'],

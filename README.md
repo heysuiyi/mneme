@@ -1,5 +1,7 @@
 # Mneme
 
+下一阶段设计：[Retrieval Runtime 架构](./docs/retrieval-runtime.md) 与 [交付计划、评测门槛](./docs/retrieval-runtime-plan.md)（Proposed，尚未改变当前接口）。
+
 最小 Agent 知识检索闭环：文本、URL、Markdown/TXT → Elasticsearch → 混合检索 → MCP。
 
 ## 启动

@@ -1,8 +1,9 @@
-export type SourceType = 'text' | 'url' | 'file';
+export type SourceType = 'rss' | 'text' | 'url' | 'file';
 
 export interface KnowledgeChunk {
   id: string;
   documentId: string;
+  version: number;
   chunkIndex: number;
   sourceType: SourceType;
   source: string;
@@ -11,6 +12,9 @@ export interface KnowledgeChunk {
   content: string;
   contentHash: string;
   createdAt: string;
+  publishedAt?: string;
+  updatedAt?: string;
+  ingestedAt: string;
   vector: number[];
 }
 
@@ -20,5 +24,6 @@ export interface SearchResult {
   source: string;
   url?: string;
   documentId: string;
+  version?: number;
   score: number;
 }

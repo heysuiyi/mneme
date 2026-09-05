@@ -33,6 +33,8 @@ Text / URL / Markdown
 | [V0.1 MVP 架构与契约](./mvp-architecture.md) | 输入、数据模型、API、MCP、检索、去重、评测与验收标准 |
 | [接口文档](./api.md) | 当前 HTTP API、RSS 管理接口、错误约定与 MCP Streamable HTTP 用法 |
 | [日志管理](./logging.md) | 日志契约、HTTP/MCP/RSS 关联、容器轮转、查询与后续采集规划 |
+| [Retrieval Runtime 架构（Proposed）](./retrieval-runtime.md) | 稳定身份、RSS 更新、三个时间字段与检索模式 |
+| [Runtime 交付计划与评测（Proposed）](./retrieval-runtime-plan.md) | 更新闭环优先的三步交付、必要测试与小型评测 |
 
 ## 配置与部署
 
@@ -50,6 +52,7 @@ Text / URL / Markdown
 | RSS 同步、处理与自动调度 | Implemented | RSS/Atom → PostgreSQL → ES；启动即执行、全局间隔调度、按 feed 启停 |
 | Hit@K 评测集 | Pending | 需准备 20 篇文章、20 个带 expected document 的问题 |
 | 日志基础框架 | Implemented | JSON、级别、安全元数据、HTTP/MCP/RSS 关联与 Docker 轮转；集中采集/告警仍为 Proposed |
+| Retrieval Runtime | Proposed | 已收敛为 RSS 更新、简单时间过滤与检索模式，代码尚未实现 |
 
 ## 最近完成的任务
 

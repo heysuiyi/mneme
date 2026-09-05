@@ -1,12 +1,12 @@
 import { AppError } from '../http/errors.js';
 import Parser from 'rss-parser';
-import { IngestService, normalizedUrl } from '../ingest/ingest.service.js';
-import { RssRepository } from './rss.repository.js';
+import { IngestService, normalizedUrl, sha256 } from '../ingest/ingest.service.js';
+import { RssRepository, type RssItem } from './rss.repository.js';
 import { createLogger } from '../logging/logger.js';
 
 const logger = createLogger('rss');
 
-type FeedItem = { guid?: string; id?: string; link?: string; title?: string; pubDate?: string; isoDate?: string; content?: string; contentSnippet?: string; contentEncoded?: string };
+type FeedItem = { guid?: string; id?: string; link?: string; title?: string; pubDate?: string; isoDate?: string; updated?: string; content?: string; contentSnippet?: string; contentEncoded?: string };
 const parser = new Parser<Record<string, never>, FeedItem>({ customFields: { item: [['content:encoded', 'contentEncoded']] } });
 
 export class RssService {
@@ -29,12 +29,17 @@ export class RssService {
       const xml = await response.text().catch((cause: unknown) => { throw new AppError('RSS_FETCH_FAILED', { cause }); });
       const parsed = await parser.parseString(xml).catch((cause: unknown) => { throw new AppError('RSS_FETCH_FAILED', { cause }); });
       const items = parsed.items ?? [];
-      for (const [index, item] of items.entries()) {
-        const guid = item.guid ?? item.id ?? item.link ?? `${feed.url}#${index}:${item.title ?? ''}`;
-        await this.repository.upsertItem(id, { guid, title: item.title, url: item.link, publishedAt: item.isoDate || item.pubDate ? new Date(item.isoDate ?? item.pubDate!) : undefined, rawContent: item.contentEncoded ?? item.content ?? item.contentSnippet, rawPayload: item });
+      let queued = 0;
+      for (const item of items) {
+        const guid = item.guid ?? item.id ?? item.link;
+        if (!guid) { logger.warn('rss.item.skipped', { feedId: id }); continue; }
+        const url = item.link ? normalizedUrl(item.link) : undefined;
+        const sourceKey = `rss:${id}:${item.guid ?? item.id ?? url!}`;
+        const rawContent = item.contentEncoded ?? item.content ?? item.contentSnippet;
+        if (await this.repository.upsertItem(id, { guid, sourceKey, inputHash: sha256(rawContent ?? ''), title: item.title, url, publishedAt: item.isoDate || item.pubDate ? new Date(item.isoDate ?? item.pubDate!) : undefined, updatedAt: item.updated ? new Date(item.updated) : undefined, rawContent, rawPayload: item })) queued += 1;
       }
       await this.repository.updateFetchResult(id, { title: parsed.title, etag: response.headers.get('etag'), lastModified: response.headers.get('last-modified') });
-      return { fetched: items.length, queued: items.length, notModified: false };
+      return { fetched: items.length, queued, notModified: false };
     } catch (error) {
       await this.repository.updateFetchResult(id, { error: error instanceof Error ? error.message : 'Unknown RSS error' });
       throw error;
@@ -47,7 +52,7 @@ export class RssService {
     for (const item of items) {
       try {
         const outcome = await this.processItem(item);
-        await this.repository.finishItem(item.id, outcome.status, outcome.documentId, outcome.error);
+        await this.repository.finishItem(item.id, item.inputHash, outcome.status, outcome.documentId, outcome.error);
         logger[outcome.status === 'failed' ? 'warn' : 'info']('rss.item.processed', { itemId: item.id, feedId: item.feedId, outcome: outcome.status, documentId: outcome.documentId });
         if (outcome.status === 'indexed_rss') result.indexedRss += 1;
         if (outcome.status === 'indexed_fulltext') result.indexedFulltext += 1;
@@ -55,24 +60,24 @@ export class RssService {
         if (outcome.status === 'failed') result.failed += 1;
       } catch (error) {
         logger.error('rss.item.failed', { itemId: item.id, feedId: item.feedId, error });
-        await this.repository.finishItem(item.id, 'failed', undefined, error instanceof Error ? error.message : 'Unknown processing error');
+        await this.repository.finishItem(item.id, item.inputHash, 'failed', undefined, error instanceof Error ? error.message : 'Unknown processing error');
         result.failed += 1;
       }
     }
     return result;
   }
 
-  private async processItem(item: { id: string; feedId: string; title?: string; url?: string; rawContent?: string }): Promise<{ status: 'indexed_rss' | 'indexed_fulltext' | 'skipped' | 'failed'; documentId?: string; error?: string }> {
+  private async processItem(item: RssItem): Promise<{ status: 'indexed_rss' | 'indexed_fulltext' | 'skipped' | 'failed'; documentId?: string; error?: string }> {
     // Feed-provided full content is preferred: it is stable, avoids anti-bot blocks, and is already tied to the entry.
     if (this.hasUsableRssContent(item.rawContent)) {
-      const outcome = await this.ingest.ingest({ sourceType: 'text', source: `rss:${item.feedId}:${item.id}`, title: item.title, content: item.rawContent! });
+      const outcome = await this.ingest.ingest({ sourceType: 'rss', source: item.sourceKey, sourceKey: item.sourceKey, url: item.url, title: item.title, publishedAt: item.publishedAt, updatedAt: item.updatedAt, content: item.rawContent! });
       return outcome.status === 'duplicate'
         ? { status: 'skipped', documentId: outcome.documentId }
         : { status: 'indexed_rss', documentId: outcome.documentId };
     }
     if (!item.url) return { status: 'failed', error: 'RSS item has no usable content or article URL' };
     try {
-      const outcome = await this.ingestUrl(item.url, item.title);
+      const outcome = await this.ingestUrl(item.url, item.title, item.sourceKey, item.publishedAt, item.updatedAt);
       return outcome.status === 'duplicate'
         ? { status: 'skipped', documentId: outcome.documentId }
         : { status: 'indexed_fulltext', documentId: outcome.documentId };
@@ -86,10 +91,10 @@ export class RssService {
     return (content?.replace(/\s+/g, ' ').trim().length ?? 0) >= 160;
   }
 
-  private async ingestUrl(url: string, title?: string) {
+  private async ingestUrl(url: string, title?: string, sourceKey?: string, publishedAt?: string, updatedAt?: string) {
     // Use the same URL parsing path as the HTTP ingest endpoint, without making an internal HTTP call.
     const { parseUrl } = await import('../ingest/parsers/url.parser.js');
     const canonical = normalizedUrl(url); const parsed = await parseUrl(canonical);
-    return this.ingest.ingest({ sourceType: 'url', source: canonical, url: canonical, title: parsed.title ?? title, content: parsed.content, documentId: (await import('../ingest/ingest.service.js')).sha256(canonical) });
+    return this.ingest.ingest({ sourceType: sourceKey ? 'rss' : 'url', source: sourceKey ?? canonical, sourceKey, url: canonical, title: parsed.title ?? title, publishedAt, updatedAt, content: parsed.content, documentId: sourceKey ? undefined : sha256(canonical) });
   }
 }

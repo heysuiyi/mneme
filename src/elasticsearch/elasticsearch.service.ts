@@ -11,17 +11,21 @@ export class ElasticsearchService {
   });
 
   async ensureIndex(): Promise<void> {
-    if (await this.client.indices.exists({ index: config.index })) return;
+    const mappings = {
+      properties: {
+        id: { type: 'keyword' }, documentId: { type: 'keyword' }, version: { type: 'integer' }, chunkIndex: { type: 'integer' },
+        sourceType: { type: 'keyword' }, source: { type: 'keyword' }, title: { type: 'text' }, url: { type: 'keyword' },
+        content: { type: 'text' }, contentHash: { type: 'keyword' }, createdAt: { type: 'date' }, ingestedAt: { type: 'date' }, publishedAt: { type: 'date' }, updatedAt: { type: 'date' },
+        vector: { type: 'dense_vector', dims: config.embeddingDimensions, index: true, similarity: 'cosine' },
+      },
+    } as const;
+    if (await this.client.indices.exists({ index: config.index })) {
+      await this.client.indices.putMapping({ index: config.index, ...mappings });
+      return;
+    }
     await this.client.indices.create({
       index: config.index,
-      mappings: {
-        properties: {
-          id: { type: 'keyword' }, documentId: { type: 'keyword' }, chunkIndex: { type: 'integer' },
-          sourceType: { type: 'keyword' }, source: { type: 'keyword' }, title: { type: 'text' }, url: { type: 'keyword' },
-          content: { type: 'text' }, contentHash: { type: 'keyword' }, createdAt: { type: 'date' },
-          vector: { type: 'dense_vector', dims: config.embeddingDimensions, index: true, similarity: 'cosine' },
-        },
-      },
+      mappings,
     });
   }
 
@@ -42,8 +46,9 @@ export class ElasticsearchService {
     return Number(result.deleted ?? 0);
   }
 
-  async getDocument(documentId: string): Promise<KnowledgeChunk[]> {
-    const result = await this.client.search<KnowledgeChunk>({ index: config.index, size: 10000, query: { term: { documentId } }, sort: [{ chunkIndex: 'asc' }] });
+  async getDocument(documentId: string, version?: number): Promise<KnowledgeChunk[]> {
+    const filter = version === undefined ? [{ term: { documentId } }] : [{ term: { documentId } }, { term: { version } }];
+    const result = await this.client.search<KnowledgeChunk>({ index: config.index, size: 10000, query: { bool: { filter } }, sort: [{ chunkIndex: 'asc' }] });
     return result.hits.hits.flatMap((hit) => hit._source ? [hit._source] : []);
   }
 

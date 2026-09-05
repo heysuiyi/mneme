@@ -8,6 +8,7 @@ import { mcpHttpRouter } from '../mcp/mcp.http.js';
 import { requestLogging } from '../logging/http.js';
 import { errorHandler, notFound } from './error-handler.js';
 import { sendResult } from './result.js';
+import type { SearchMode } from '../search/search.service.js';
 
 /** App construction is separate from listening and external-service startup. */
 export function createHttpApp(services: ReturnType<typeof createServices>) {
@@ -21,8 +22,8 @@ export function createHttpApp(services: ReturnType<typeof createServices>) {
   app.use('/rss', rssRouter(services.rss));
   app.use('/mcp', mcpHttpRouter(services));
   app.post('/search', async (req, res) => {
-    const body = z.object({ query: z.string().trim().min(1), limit: z.number().int().min(1).max(20).optional() }).parse(req.body);
-    sendResult(res, { results: await services.search.search(body.query, body.limit) });
+    const body = z.object({ query: z.string().trim().min(1), limit: z.number().int().min(1).max(20).optional(), mode: z.enum(['balanced', 'exact', 'explore']).optional(), depth: z.enum(['snippet', 'context']).optional(), time: z.object({ from: z.string().optional(), to: z.string().optional(), preferRecent: z.boolean().optional() }).optional() }).parse(req.body);
+    sendResult(res, { results: await services.search.search(body.query, body.limit, { mode: body.mode as SearchMode | undefined, depth: body.depth, time: body.time }) });
   });
   app.delete('/documents/:documentId', async (req, res) => {
     const documentId = z.string().trim().min(1).parse(req.params.documentId);

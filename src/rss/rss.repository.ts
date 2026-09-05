@@ -2,9 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { postgres } from '../postgres/postgres.service.js';
 
 export type RssItemStatus = 'pending' | 'processing' | 'indexed_rss' | 'indexed_fulltext' | 'skipped' | 'failed';
-export interface NewRssItem { guid: string; title?: string; url?: string; publishedAt?: Date; rawContent?: string; rawPayload?: unknown; }
+export interface NewRssItem { guid: string; sourceKey: string; inputHash: string; title?: string; url?: string; publishedAt?: Date; updatedAt?: Date; rawContent?: string; rawPayload?: unknown; }
 export interface RssFeed { id: string; url: string; title?: string; enabled: boolean; etag?: string; lastModified?: string; }
-export interface RssItem { id: string; feedId: string; guid: string; title?: string; url?: string; rawContent?: string; processingStatus: RssItemStatus; }
+export interface RssItem { id: string; feedId: string; guid: string; sourceKey: string; inputHash: string; title?: string; url?: string; publishedAt?: string; updatedAt?: string; rawContent?: string; processingStatus: RssItemStatus; }
 
 /** Persistence boundary for a future RSS fetcher and worker. It intentionally performs no parsing or ES writes. */
 export class RssRepository {
@@ -46,15 +46,19 @@ export class RssRepository {
     );
   }
 
-  async upsertItem(feedId: string, item: NewRssItem): Promise<void> {
-    await postgres.query(
-      `INSERT INTO rss_items (id, feed_id, guid, title, url, published_at, raw_content, raw_payload)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+  async upsertItem(feedId: string, item: NewRssItem): Promise<boolean> {
+    const result = await postgres.query(
+      `INSERT INTO rss_items (id, feed_id, guid, source_key, input_hash, title, url, published_at, source_updated_at, raw_content, raw_payload)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
        ON CONFLICT (feed_id, guid) DO UPDATE SET
-         title = EXCLUDED.title, url = EXCLUDED.url, published_at = EXCLUDED.published_at,
-         raw_content = EXCLUDED.raw_content, raw_payload = EXCLUDED.raw_payload, updated_at = NOW()`,
-      [randomUUID(), feedId, item.guid, item.title ?? null, item.url ?? null, item.publishedAt ?? null, item.rawContent ?? null, item.rawPayload ? JSON.stringify(item.rawPayload) : null],
+         source_key = EXCLUDED.source_key, title = EXCLUDED.title, url = EXCLUDED.url, published_at = EXCLUDED.published_at, source_updated_at = EXCLUDED.source_updated_at,
+         raw_content = EXCLUDED.raw_content, raw_payload = EXCLUDED.raw_payload,
+         processing_status = CASE WHEN rss_items.input_hash IS DISTINCT FROM EXCLUDED.input_hash THEN 'pending' ELSE rss_items.processing_status END,
+         input_hash = EXCLUDED.input_hash, updated_at = NOW()
+       RETURNING processing_status = 'pending' AS queued`,
+      [randomUUID(), feedId, item.guid, item.sourceKey, item.inputHash, item.title ?? null, item.url ?? null, item.publishedAt ?? null, item.updatedAt ?? null, item.rawContent ?? null, item.rawPayload ? JSON.stringify(item.rawPayload) : null],
     );
+    return result.rows[0]?.queued ?? false;
   }
 
   async claimPending(limit: number): Promise<RssItem[]> {
@@ -64,16 +68,16 @@ export class RssRepository {
        )
        UPDATE rss_items AS item SET processing_status = 'processing', updated_at = NOW()
        FROM candidates WHERE item.id = candidates.id
-       RETURNING item.id, item.feed_id AS "feedId", item.guid, item.title, item.url, item.raw_content AS "rawContent", item.processing_status AS "processingStatus"`,
+       RETURNING item.id, item.feed_id AS "feedId", item.guid, item.source_key AS "sourceKey", item.input_hash AS "inputHash", item.title, item.url, item.published_at AS "publishedAt", item.source_updated_at AS "updatedAt", item.raw_content AS "rawContent", item.processing_status AS "processingStatus"`,
       [limit],
     );
     return result.rows;
   }
 
-  async finishItem(id: string, status: Extract<RssItemStatus, 'indexed_rss' | 'indexed_fulltext' | 'skipped' | 'failed'>, documentId?: string, error?: string): Promise<void> {
+  async finishItem(id: string, inputHash: string, status: Extract<RssItemStatus, 'indexed_rss' | 'indexed_fulltext' | 'skipped' | 'failed'>, documentId?: string, error?: string): Promise<void> {
     await postgres.query(
-      `UPDATE rss_items SET processing_status = $2, document_id = $3, error_message = $4, processed_at = NOW(), updated_at = NOW() WHERE id = $1`,
-      [id, status, documentId ?? null, error ?? null],
+      `UPDATE rss_items SET processing_status = $3, document_id = $4, error_message = $5, processed_at = NOW(), updated_at = NOW() WHERE id = $1 AND input_hash = $2`,
+      [id, inputHash, status, documentId ?? null, error ?? null],
     );
   }
 
