@@ -1,6 +1,6 @@
 # V0.1 MVP 架构与契约
 
-> 状态：**Proposed**
+> 状态：**部分 Implemented**。文本/URL/文件入库、ES 混合检索、MCP、PostgreSQL RSS 持久化、手动与进程内自动 RSS 同步已实现；评测基线仍待完成。
 
 ## 1. 目标与边界
 
@@ -170,6 +170,8 @@ DASHSCOPE_EMBEDDING_URL=
 
 ## 8. MCP Tools
 
+MCP 作为服务端 Streamable HTTP endpoint 暴露在 `POST/GET/DELETE /mcp`，与 API 进程共同部署；客户端只配置服务 URL，不需要本地命令或工作目录。
+
 ### `search_knowledge`
 
 ```ts
@@ -209,9 +211,50 @@ POST /rss/process
   → 回写 indexed_rss / indexed_fulltext / skipped / failed 与 document_id
 ```
 
-同步使用条件请求头 `If-None-Match` 和 `If-Modified-Since`；响应为 304 时不会重复解析。处理领取使用 `FOR UPDATE SKIP LOCKED`，以允许后续部署多个 worker 而不重复消费。RSS 正文达到最小可用长度时优先索引；网页正文抓取仅作为 RSS 内容不足时的增强，因此单个网页的 403 不会使含正文的条目失败。第一版只有手动同步接口，不含定时调度。
+同步使用条件请求头 `If-None-Match` 和 `If-Modified-Since`；响应为 304 时不会重复解析。处理领取使用 `FOR UPDATE SKIP LOCKED`，以允许后续部署多个 worker 而不重复消费。RSS 正文达到最小可用长度时优先索引；网页正文抓取仅作为 RSS 内容不足时的增强，因此单个网页的 403 不会使含正文的条目失败。
 
-## 10. 最小评测
+API 进程内的 scheduler 会在启动时运行一次，并按 `RSS_SYNC_INTERVAL_MINUTES` 周期同步所有 `enabled` feed，再处理 `RSS_PROCESS_BATCH_SIZE` 条 pending items。设置 `RSS_SCHEDULER_ENABLED=false` 可关闭它；`PATCH /rss/feeds/:id` 可单独启停 feed。该实现适合单实例 MVP；生产级多实例调度应改为外部 scheduler 或基于 PostgreSQL 的租约。
+
+### RSS API 与状态
+
+| API | 行为 |
+|---|---|
+| `POST /rss/feeds` | 创建 RSS/Atom feed，返回 `id` |
+| `PATCH /rss/feeds/:id` | 设置 `enabled`，启用或暂停自动同步 |
+| `GET /rss/feeds` | 列出 feeds 与同步元数据 |
+| `DELETE /rss/feeds/:id` | 删除 feed 及其条目 |
+| `POST /rss/feeds/:id/sync` | 抓取 feed 并将条目 upsert 到 PostgreSQL |
+| `POST /rss/process` | 领取并处理 `pending` 条目，写入 ES |
+| `POST /rss/items/:id/retry` | 将失败条目重置为 `pending` |
+
+`rss_items.processing_status` 的终态语义：
+
+| 状态 | 含义 |
+|---|---|
+| `indexed_rss` | RSS `content` / `content:encoded` 正文直接进入 ES |
+| `indexed_fulltext` | RSS 正文不足，成功抓取 article URL 正文后进入 ES |
+| `skipped` | 内容哈希已存在，不重复写入 ES |
+| `failed` | RSS 无可用正文，且 article URL 也无法处理 |
+
+## 10. 文档级混合检索（Implemented）
+
+搜索的内部召回单位仍是 chunk，但 API/MCP 返回单位是 document：
+
+```text
+query
+  ↓
+BM25 + KNN 各取 max(limit × 20, 100) 个 chunk 候选
+  ↓
+分数归一化并按 0.4 / 0.6 融合
+  ↓
+按 documentId 保留最高分 chunk
+  ↓
+最多返回 limit 个不同文档
+```
+
+此规则避免单篇长文的多个高分 chunks 占满 Top K；返回项中的 `content` 是该文档的最佳匹配 chunk，完整上下文由 MCP 的 `get_document` 获取。
+
+## 11. 最小评测
 
 准备 20 篇文章、20 个问题，每个问题标注 `expected_document_id`。每题执行搜索并检查 expected document 是否出现在 Top K 中，只计算：
 
@@ -223,7 +266,7 @@ Hit@5
 
 例：20 个问题中 Top 5 命中 19 个，则 `Hit@5 = 95%`。
 
-## 11. MVP 验收标准
+## 12. MVP 验收标准
 
 - 文本可入库。
 - URL 可入库。

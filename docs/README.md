@@ -32,6 +32,25 @@ Text / URL / Markdown
 |---|---|
 | [V0.1 MVP 架构与契约](./mvp-architecture.md) | 输入、数据模型、API、MCP、检索、去重、评测与验收标准 |
 
+## 当前实施状态
+
+| 能力 | 状态 | 说明 |
+|---|---|---|
+| 文本 / URL / Markdown-TXT 入库 | Implemented | 统一规范化、哈希去重、切片、向量化和 ES 写入 |
+| DashScope Embedding | Implemented | 默认 `qwen3.7-text-embedding-flash`，1024 维；入库/检索分别使用 document/query 模式 |
+| Elasticsearch 混合检索 | Implemented | BM25 + KNN 融合；按 documentId 去重返回结果 |
+| MCP Tools | Implemented | `search_knowledge`、`get_document`、`list_recent`，stdio 原生 MCP |
+| PostgreSQL RSS 持久层 | Implemented | feed、原始条目、处理状态与迁移记录 |
+| RSS 手动同步与处理 | Implemented | RSS/Atom → PostgreSQL → ES；暂不含定时调度 |
+| Hit@K 评测集 | Pending | 需准备 20 篇文章、20 个带 expected document 的问题 |
+
+## 最近完成的任务
+
+1. 接入 PostgreSQL：`rss_feeds`、`rss_items` 与可重复执行的迁移机制。
+2. 实现 RSS/Atom 的 feed 管理、条件抓取（ETag / Last-Modified）、GUID 去重和 pending worker。
+3. 将 RSS 处理改为“RSS 正文优先，网页抓取增强”：网页 403 不会使已有 RSS 正文的条目失败。
+4. 将搜索结果从 chunk 级改为 document 级：扩大候选池后按 `documentId` 去重，避免一篇长文占满 Top K。
+
 ## 文档维护规则
 
 - 已实现行为以代码和测试为准；规划内容必须标记 `Proposed`。

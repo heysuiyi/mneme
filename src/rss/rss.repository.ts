@@ -33,6 +33,11 @@ export class RssRepository {
     return (result.rowCount ?? 0) > 0;
   }
 
+  async setFeedEnabled(id: string, enabled: boolean): Promise<boolean> {
+    const result = await postgres.query(`UPDATE rss_feeds SET enabled = $2, updated_at = NOW() WHERE id = $1`, [id, enabled]);
+    return (result.rowCount ?? 0) > 0;
+  }
+
   async updateFetchResult(id: string, values: { title?: string; etag?: string | null; lastModified?: string | null; error?: string | null }): Promise<void> {
     await postgres.query(
       `UPDATE rss_feeds SET title = COALESCE($2, title), etag = COALESCE($3, etag), last_modified = COALESCE($4, last_modified),

@@ -11,13 +11,11 @@ npm run db:migrate
 npm run dev
 ```
 
-默认使用 DashScope 原生接口：在 `.env` 填入 `DASHSCOPE_API_KEY`。`qwen3.7-text-embedding-flash` 默认是 1024 维，故 `EMBEDDING_DIMENSIONS=1024`；两者必须匹配。若改用 OpenAI-compatible 服务，设置 `EMBEDDING_PROVIDER=openai` 并填入 `EMBEDDING_API_KEY` 和 `EMBEDDING_BASE_URL`。启动 MCP stdio server：
+默认使用 DashScope 原生接口：在 `.env` 填入 `DASHSCOPE_API_KEY`。`qwen3.7-text-embedding-flash` 默认是 1024 维，故 `EMBEDDING_DIMENSIONS=1024`；两者必须匹配。若改用 OpenAI-compatible 服务，设置 `EMBEDDING_PROVIDER=openai` 并填入 `EMBEDDING_API_KEY` 和 `EMBEDDING_BASE_URL`。
 
 `npm run db:migrate` 可重复执行：目标数据库不存在时，会先连接 PostgreSQL 默认的 `postgres` 库并创建它，再创建 RSS feed/条目原始数据表；它不会写入 Elasticsearch。该账户需要拥有 `CREATEDB` 权限。生产环境若不授予该权限，请由 DBA 预先创建目标数据库。
 
-```powershell
-npm run mcp
-```
+MCP 随 HTTP 服务一起提供，端点为 `https://<你的域名>/mcp`。部署到公网前，必须在反向代理或 API gateway 层为该端点配置认证与 HTTPS。
 
 ## API 示例
 
@@ -38,3 +36,5 @@ Invoke-RestMethod http://localhost:3000/rss/feeds/<id>/sync -Method Post
 # 3. 消费 pending 条目，正文解析、向量化并写入 ES。
 Invoke-RestMethod http://localhost:3000/rss/process -Method Post -ContentType 'application/json' -Body '{"limit":10}'
 ```
+
+默认情况下，API 服务启动后会立即同步所有启用的 feed，并按 `RSS_SYNC_INTERVAL_MINUTES` 周期性继续同步和处理。使用 `PATCH /rss/feeds/:id`、请求体 `{"enabled":false}` 可暂停某个 feed。

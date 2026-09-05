@@ -11,6 +11,7 @@ export class RssService {
   async addFeed(url: string, title?: string): Promise<string> { return this.repository.upsertFeed(normalizedUrl(url), title); }
   listFeeds() { return this.repository.listFeeds(); }
   deleteFeed(id: string) { return this.repository.deleteFeed(id); }
+  setFeedEnabled(id: string, enabled: boolean) { return this.repository.setFeedEnabled(id, enabled); }
   retryItem(id: string) { return this.repository.resetFailed(id); }
 
   async syncFeed(id: string): Promise<{ fetched: number; queued: number; notModified: boolean }> {

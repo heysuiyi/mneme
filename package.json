@@ -7,7 +7,6 @@
     "dev": "tsx watch src/main.ts",
     "build": "tsc -p tsconfig.json",
     "start": "node dist/main.js",
-    "mcp": "tsx src/mcp/mcp.server.ts",
     "db:migrate": "tsx src/postgres/migrate.ts",
     "test": "vitest run"
   },
