@@ -41,7 +41,17 @@ src/
 ├── elasticsearch/elasticsearch.service.ts
 ├── search/search.service.ts
 ├── documents/documents.service.ts
-└── mcp/mcp.server.ts
+├── postgres/
+│   ├── migrations/
+│   └── postgres.service.ts
+├── rss/
+│   ├── rss.controller.ts
+│   ├── rss.repository.ts
+│   ├── rss.scheduler.ts
+│   └── rss.service.ts
+└── mcp/
+    ├── mcp.http.ts
+    └── mcp.server.ts
 ```
 
 URL 正文抽取使用成熟库；它的职责是取得页面主内容，之后仍经过统一的 normalize、chunk 和索引流程。
@@ -140,11 +150,11 @@ ES 先返回至少 `limit × 20` 个 chunk 候选（最少 100 个）。融合�
 
 ```ts
 interface EmbeddingProvider {
-  embed(texts: string[]): Promise<number[][]>
+  embed(texts: string[], textType?: 'document' | 'query'): Promise<number[][]>
 }
 ```
 
-实现支持 OpenAI-compatible 与 DashScope 原生 API，配置来自环境变量：
+实现支持 OpenAI-compatible 与 DashScope 原生 API，配置写入应用工作目录下的 `config/.env`：
 
 ```text
 EMBEDDING_BASE_URL=
@@ -171,6 +181,8 @@ DASHSCOPE_EMBEDDING_URL=
 ## 8. MCP Tools
 
 MCP 作为服务端 Streamable HTTP endpoint 暴露在 `POST/GET/DELETE /mcp`，与 API 进程共同部署；客户端只配置服务 URL，不需要本地命令或工作目录。
+
+部署到公网时必须在 `/mcp` 前配置 HTTPS 和认证（例如 API Gateway 或反向代理）。当前应用不内建身份认证，不能将未保护的 `/mcp` 暴露到公网。
 
 ### `search_knowledge`
 
@@ -274,3 +286,33 @@ Hit@5
 - 重复内容不会重复存储。
 - MCP 可以检索并返回正确资料。
 - 20 条评测问题输出 Hit@1、Hit@3、Hit@5，并记录可接受的 Hit@5 基线。
+
+## 13. 部署运行约定
+
+服务通过 `npm run start` 启动，HTTP API、远程 MCP 和 RSS scheduler 均在同一进程中运行。部署配置仅从应用工作目录下的 `config/.env` 读取，应用不会读取或覆盖系统环境变量：
+
+```text
+PORT=
+ELASTICSEARCH_NODE=
+ELASTICSEARCH_USERNAME=
+ELASTICSEARCH_PASSWORD=
+DATABASE_URL=
+EMBEDDING_PROVIDER=dashscope | openai
+EMBEDDING_MODEL=
+EMBEDDING_DIMENSIONS=
+DASHSCOPE_API_KEY=
+RSS_SCHEDULER_ENABLED=true | false
+RSS_SYNC_INTERVAL_MINUTES=
+RSS_PROCESS_BATCH_SIZE=
+```
+
+请以仓库中的 `config/.env.example` 作为模板创建该文件。容器部署时，将宿主机保存的配置目录挂载到应用的 `config/` 目录，例如：
+
+```yaml
+volumes:
+  - ./config:/app/config:ro
+```
+
+其中 `/app` 是容器内应用的工作目录；请按实际镜像中的工作目录调整。挂载文件中应包含 `config/.env`，且不得将密钥提交到代码仓库。
+
+`npm run db:migrate` 可重复执行，负责创建目标数据库（账号具备 `CREATEDB` 权限时）并按顺序应用 schema migrations。服务端 MCP URL 为 `https://<host>/mcp`，不依赖任何本地目录。

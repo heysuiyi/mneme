@@ -1,6 +1,6 @@
 # Mneme 文档
 
-本目录记录 Mneme 的产品边界、现行设计契约和实施验收标准。当前项目处于 **V0.1 MVP（Proposed）** 阶段；除非代码和测试已经验证，否则本文档不代表功能已实现。
+本目录记录 Mneme 的产品边界、现行设计契约和实施验收标准。当前项目处于 **V0.1 MVP（部分 Implemented）** 阶段；除非代码和测试已经验证，否则本文档不代表功能已实现。
 
 ## 项目目标
 
@@ -32,6 +32,10 @@ Text / URL / Markdown
 |---|---|
 | [V0.1 MVP 架构与契约](./mvp-architecture.md) | 输入、数据模型、API、MCP、检索、去重、评测与验收标准 |
 
+## 配置与部署
+
+应用只读取工作目录内的 `config/.env`，不使用系统环境变量。以 `config/.env.example` 创建本地配置；部署到容器时，将包含 `.env` 的宿主机 `config/` 目录以只读方式挂载到应用的 `config/` 目录。详细字段和挂载示例见 [部署运行约定](./mvp-architecture.md#13-部署运行约定)。
+
 ## 当前实施状态
 
 | 能力 | 状态 | 说明 |
@@ -39,9 +43,9 @@ Text / URL / Markdown
 | 文本 / URL / Markdown-TXT 入库 | Implemented | 统一规范化、哈希去重、切片、向量化和 ES 写入 |
 | DashScope Embedding | Implemented | 默认 `qwen3.7-text-embedding-flash`，1024 维；入库/检索分别使用 document/query 模式 |
 | Elasticsearch 混合检索 | Implemented | BM25 + KNN 融合；按 documentId 去重返回结果 |
-| MCP Tools | Implemented | `search_knowledge`、`get_document`、`list_recent`，stdio 原生 MCP |
+| 服务端 MCP Tools | Implemented | `/mcp` Streamable HTTP endpoint；提供 `search_knowledge`、`get_document`、`list_recent` |
 | PostgreSQL RSS 持久层 | Implemented | feed、原始条目、处理状态与迁移记录 |
-| RSS 手动同步与处理 | Implemented | RSS/Atom → PostgreSQL → ES；暂不含定时调度 |
+| RSS 同步、处理与自动调度 | Implemented | RSS/Atom → PostgreSQL → ES；启动即执行、全局间隔调度、按 feed 启停 |
 | Hit@K 评测集 | Pending | 需准备 20 篇文章、20 个带 expected document 的问题 |
 
 ## 最近完成的任务
@@ -50,6 +54,8 @@ Text / URL / Markdown
 2. 实现 RSS/Atom 的 feed 管理、条件抓取（ETag / Last-Modified）、GUID 去重和 pending worker。
 3. 将 RSS 处理改为“RSS 正文优先，网页抓取增强”：网页 403 不会使已有 RSS 正文的条目失败。
 4. 将搜索结果从 chunk 级改为 document 级：扩大候选池后按 `documentId` 去重，避免一篇长文占满 Top K。
+5. 将 MCP 从本地 stdio 收敛为服务端 Streamable HTTP endpoint，部署时客户端仅需配置 `/mcp` URL。
+6. 加入进程内 RSS 自动调度：同步 enabled feed 并消费 pending 条目。
 
 ## 文档维护规则
 
