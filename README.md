@@ -5,13 +5,15 @@
 ## 启动
 
 ```powershell
-Copy-Item .env.example .env
+Copy-Item config/.env.example config/.env
 docker compose -f docker/docker-compose.yml up -d
 npm run db:migrate
 npm run dev
 ```
 
-默认使用 DashScope 原生接口：在 `.env` 填入 `DASHSCOPE_API_KEY`。`qwen3.7-text-embedding-flash` 默认是 1024 维，故 `EMBEDDING_DIMENSIONS=1024`；两者必须匹配。若改用 OpenAI-compatible 服务，设置 `EMBEDDING_PROVIDER=openai` 并填入 `EMBEDDING_API_KEY` 和 `EMBEDDING_BASE_URL`。
+默认使用 DashScope 原生接口：在 `config/.env` 填入 `DASHSCOPE_API_KEY`。`qwen3.7-text-embedding-flash` 默认是 1024 维，故 `EMBEDDING_DIMENSIONS=1024`；两者必须匹配。若改用 OpenAI-compatible 服务，设置 `EMBEDDING_PROVIDER=openai` 并填入 `EMBEDDING_API_KEY` 和 `EMBEDDING_BASE_URL`。
+
+服务仅从 `config/.env` 加载配置，不读取或覆盖系统环境变量。部署时将宿主机的配置目录挂载到应用的 `config/` 即可。
 
 `npm run db:migrate` 可重复执行：目标数据库不存在时，会先连接 PostgreSQL 默认的 `postgres` 库并创建它，再创建 RSS feed/条目原始数据表；它不会写入 Elasticsearch。该账户需要拥有 `CREATEDB` 权限。生产环境若不授予该权限，请由 DBA 预先创建目标数据库。
 
