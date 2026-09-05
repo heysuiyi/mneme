@@ -23,7 +23,7 @@ MCP 随 HTTP 服务一起提供，端点为 `https://<你的域名>/mcp`。部�
 
 `/health` 是轻量存活/就绪检查端点，应用完成 Elasticsearch index 初始化后返回 `200` 和 `{"ok":true}`。
 
-仓库包含两个工作流：推送 `main` 后，`CI` 先构建并测试；成功后 `Deploy` 会在带有 `self-hosted`、`linux`、`production` 标签的 runner 上部署对应提交。该 runner 应安装 Docker Compose。部署只启动 Mneme API，不会创建 Elasticsearch 或 PostgreSQL 容器；其配置从服务器上不受 Git 管理的 `/opt/apps/mneme/config/.env` 以只读方式挂载。请为共享服务填写服务器网络可达的 DNS 名称或内网 IP，而不是 Compose 服务名：
+仓库包含两个工作流：推送 `master` 后，`CI` 先构建并测试；成功后 `Deploy` 会在带有 `self-hosted`、`linux`、`production` 标签的 runner 上部署对应提交。该 runner 应安装 Docker Compose。部署只启动 Mneme API，不会创建 Elasticsearch 或 PostgreSQL 容器；其配置从服务器上不受 Git 管理的 `/opt/apps/mneme/config/.env` 以只读方式挂载。请为共享服务填写服务器网络可达的 DNS 名称或内网 IP，而不是 Compose 服务名：
 
 ```text
 ELASTICSEARCH_NODE=http://<shared-elasticsearch-host>:9200

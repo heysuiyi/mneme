@@ -4,7 +4,7 @@ on:
   workflow_run:
     workflows: [CI]
     types: [completed]
-    branches: [main]
+    branches: [master]
 
 permissions:
   contents: read
@@ -24,7 +24,7 @@ jobs:
       MNEME_CONFIG_DIR: /opt/apps/mneme/config
     if: >-
       github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.head_branch == 'main'
+      github.event.workflow_run.head_branch == 'master'
 
     steps:
       - name: Check out the tested commit
@@ -38,7 +38,7 @@ jobs:
         run: docker compose -f docker/docker-compose.yml run --rm --build api npm run db:migrate
 
       - name: Build and start application
-        run: docker compose -f docker/docker-compose.yml up -d --build api
+        run: docker compose -f docker/docker-compose.yml up -d --build --wait api
 
       - name: Verify health endpoint
-        run: curl --fail --retry 12 --retry-connrefused --retry-delay 2 http://127.0.0.1:3010/health
+        run: curl --fail --retry 12 --retry-all-errors --retry-delay 2 http://127.0.0.1:3010/health
