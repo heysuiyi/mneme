@@ -1,3 +1,5 @@
+name: mneme
+
 services:
   api:
     build:
