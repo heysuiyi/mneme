@@ -30,7 +30,7 @@ ELASTICSEARCH_NODE=http://<shared-elasticsearch-host>:9200
 DATABASE_URL=postgresql://<user>:<password>@<shared-postgres-host>:5432/mneme
 ```
 
-部署会先连向共享 PostgreSQL 执行可重复的数据库迁移，再构建并启动 API，最后以 `curl` 验证 `http://127.0.0.1:3000/health`。Compose 也会把同一端点作为 API 容器的 Docker healthcheck。需要从公网探测时，可在反向代理中将同一路径转发到 API。
+部署会先连向共享 PostgreSQL 执行可重复的数据库迁移，再构建并启动 API，最后以 `curl` 验证 `http://127.0.0.1:3010/health`。Compose 也会把同一端点作为 API 容器的 Docker healthcheck。需要从公网探测时，可在反向代理中将同一路径转发到 API。
 
 ## API 示例
 

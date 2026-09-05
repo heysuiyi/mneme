@@ -21,16 +21,21 @@ jobs:
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
 
       - name: Install dependencies
         run: npm ci
+
+      # config/.env is intentionally Git-ignored. Tests only need the
+      # non-secret defaults, which are supplied by the committed template.
+      - name: Create CI configuration
+        run: cp config/.env.example config/.env
 
       - name: Build
         run: npm run build

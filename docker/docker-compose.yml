@@ -1,10 +1,12 @@
+name: mneme
+
 services:
   api:
     build:
       context: ..
       dockerfile: Dockerfile
     ports:
-      - "3000:3000"
+      - "3010:3000"
     volumes:
       - ${MNEME_CONFIG_DIR:-../config}:/app/config:ro
     healthcheck:
