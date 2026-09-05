@@ -26,4 +26,8 @@ export interface SearchResult {
   documentId: string;
   version?: number;
   score: number;
+  publishedAt?: string | null;
+  updatedAt?: string | null;
+  ingestedAt?: string;
+  truncated?: boolean;
 }

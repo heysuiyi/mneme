@@ -1,13 +1,32 @@
 import { ElasticsearchService } from '../elasticsearch/elasticsearch.service.js';
 import type { KnowledgeChunk } from '../types.js';
 import { DocumentsRepository } from './documents.repository.js';
+import { withDocumentLock } from './document-lock.js';
 
+export type DocumentChunk = Omit<KnowledgeChunk, 'vector'>;
+function publicChunk({ vector: _vector, ...chunk }: KnowledgeChunk): DocumentChunk { return chunk; }
 export class DocumentsService {
   constructor(private readonly elasticsearch: ElasticsearchService, private readonly repository = new DocumentsRepository()) {}
-  async get(documentId: string, version?: number): Promise<KnowledgeChunk[]> {
-    const selected = version === undefined ? await this.repository.current(documentId) : undefined;
-    return this.elasticsearch.getDocument(documentId, version ?? selected?.version);
+  async get(documentId: string, version?: number): Promise<DocumentChunk[]> {
+    const selected = version === undefined ? await this.repository.current(documentId) : await this.repository.published(documentId, version);
+    if (!selected) return [];
+    const chunks = await this.elasticsearch.getDocument(documentId, selected.version);
+    // A concurrent deletion must not expose a removed version.
+    if (!await this.repository.published(documentId, selected.version)) return [];
+    return chunks.map(publicChunk);
   }
-  delete(documentId: string): Promise<number> { return this.elasticsearch.deleteDocument(documentId); }
-  recent(limit: number): Promise<KnowledgeChunk[]> { return this.elasticsearch.recent(limit); }
+  async delete(documentId: string): Promise<number> {
+    return withDocumentLock(`document:${documentId}`, async () => {
+      await this.repository.remove(documentId);
+      return this.elasticsearch.deleteDocument(documentId);
+    });
+  }
+  async recent(limit: number): Promise<DocumentChunk[]> {
+    const documents = await this.repository.recent(Math.max(1, Math.min(limit, 50)));
+    const chunks = await Promise.all(documents.map(async (doc) => {
+      const [chunk] = await this.elasticsearch.getWindow(doc.documentId, doc.version, 0, 0);
+      return chunk && (await this.repository.current(doc.documentId))?.version === doc.version ? publicChunk(chunk) : undefined;
+    }));
+    return chunks.filter((chunk): chunk is DocumentChunk => Boolean(chunk));
+  }
 }

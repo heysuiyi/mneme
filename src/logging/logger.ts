@@ -28,7 +28,7 @@ export function withLogContext<T>(fields: Context, action: () => T): T {
 const allowedFields = new Set([
   'method', 'route', 'statusCode', 'durationMs', 'tool', 'feedId', 'itemId',
   'documentId', 'outcome', 'feeds', 'claimed', 'indexedRss', 'indexedFulltext',
-  'skipped', 'failed', 'intervalMs', 'port', 'migration', 'error', 'errorCode',
+  'skipped', 'failed', 'intervalMs', 'port', 'migration', 'error', 'errorCode', 'mode', 'depth', 'candidateCount', 'returnedCount',
 ]);
 
 function safeError(error: unknown): Record<string, unknown> {

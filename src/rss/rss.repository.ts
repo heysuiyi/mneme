@@ -81,6 +81,10 @@ export class RssRepository {
     );
   }
 
+  async recoverProcessing(): Promise<void> {
+    await postgres.query("UPDATE rss_items SET processing_status='pending' WHERE processing_status='processing'");
+  }
+
   async resetFailed(id: string): Promise<boolean> {
     const result = await postgres.query(`UPDATE rss_items SET processing_status = 'pending', error_message = NULL, updated_at = NOW() WHERE id = $1 AND processing_status = 'failed'`, [id]);
     return (result.rowCount ?? 0) > 0;

@@ -8,7 +8,8 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/main.js",
     "db:migrate": "tsx src/postgres/migrate.ts",
-    "test": "vitest run"
+    "test": "vitest run",
+    "documents:backfill": "tsx src/documents/backfill-main.ts"
   },
   "dependencies": {
     "@elastic/elasticsearch": "^8.19.0",

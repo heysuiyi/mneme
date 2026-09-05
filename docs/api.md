@@ -364,3 +364,18 @@ $feed = Invoke-RestMethod http://localhost:3000/rss/feeds -Method Post -ContentT
 Invoke-RestMethod "http://localhost:3000/rss/feeds/$($feed.data.id)/sync" -Method Post
 Invoke-RestMethod http://localhost:3000/rss/process -Method Post -ContentType 'application/json' -Body '{"limit":10}'
 ```
+
+## 检索参数与版本修复补充
+
+`POST /search` 与 MCP `search_knowledge` 共用以下可选参数：
+
+| 参数 | 默认 | 说明 |
+|---|---|---|
+| mode | balanced | balanced：0.4/0.6 混合；exact：连续文本核验，不用向量；explore：更大候选池和 0.2/0.8 混合 |
+| depth | snippet | context 补同版本相邻片段；不改变 mode |
+| time.from / time.to | 不限制 | 带时区的 ISO 时间，按 publishedAt 左闭右开过滤，未知发布时间不匹配显式区间 |
+| time.preferRecent | true | 轻量来源时间加分；可显式关闭 |
+
+搜索结果包含 version、publishedAt、updatedAt、ingestedAt、truncated；正文每条最多 4000 字符，总计最多 24000 字符。无当前版本或未发布版本不会返回。MCP `get_document` 可以传正整数 version 固定读取已发布的旧版，默认读取 current；已删除或未发布时返回空数组。`list_recent` 按 PG current 文档的 ingestedAt 排序，两者不再输出向量。
+
+升级、重试与单进程运行约定见 [检索修复说明](./retrieval-fixes.md)。

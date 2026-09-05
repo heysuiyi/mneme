@@ -63,3 +63,5 @@ Invoke-RestMethod http://localhost:3000/rss/process -Method Post -ContentType 'a
 默认情况下，API 服务启动后会立即同步所有启用的 feed，并按 `RSS_SYNC_INTERVAL_MINUTES` 周期性继续同步和处理。使用 `PATCH /rss/feeds/:id`、请求体 `{"enabled":false}` 可暂停某个 feed。
 
 REST 接口统一返回 `{ code, message, data, requestId }`；成功码为 `SUCCESS`，失败使用中文提示与稳定错误码。原业务字段已移至 `data` 下，详见 [接口文档](./docs/api.md) 与 [Result 与异常管理](./docs/result.md)。
+
+升级检索版本前先执行 `npm run db:migrate`；旧数据可在停止写入时运行 `npm run documents:backfill` 预先回填。详情见 [检索修复与部署说明](./docs/retrieval-fixes.md)。

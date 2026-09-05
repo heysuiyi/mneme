@@ -6,13 +6,14 @@ import { createLogger } from '../logging/logger.js';
 
 const logger = createLogger('rss');
 
-type FeedItem = { guid?: string; id?: string; link?: string; title?: string; pubDate?: string; isoDate?: string; updated?: string; content?: string; contentSnippet?: string; contentEncoded?: string };
-const parser = new Parser<Record<string, never>, FeedItem>({ customFields: { item: [['content:encoded', 'contentEncoded']] } });
+type FeedItem = { guid?: string; id?: string; link?: string; title?: string; pubDate?: string; isoDate?: string; updated?: string; published?: string; content?: string; contentSnippet?: string; contentEncoded?: string };
+const parser = new Parser<Record<string, never>, FeedItem>({ customFields: { item: [['content:encoded', 'contentEncoded'], ['updated', 'updated'], ['published', 'published']] } });
 
 export class RssService {
   constructor(private readonly repository: RssRepository, private readonly ingest: IngestService) {}
 
   async addFeed(url: string, title?: string): Promise<string> { return this.repository.upsertFeed(normalizedUrl(url), title); }
+  recoverProcessing() { return this.repository.recoverProcessing(); }
   listFeeds() { return this.repository.listFeeds(); }
   deleteFeed(id: string) { return this.repository.deleteFeed(id); }
   setFeedEnabled(id: string, enabled: boolean) { return this.repository.setFeedEnabled(id, enabled); }
@@ -36,7 +37,13 @@ export class RssService {
         const url = item.link ? normalizedUrl(item.link) : undefined;
         const sourceKey = `rss:${id}:${item.guid ?? item.id ?? url!}`;
         const rawContent = item.contentEncoded ?? item.content ?? item.contentSnippet;
-        if (await this.repository.upsertItem(id, { guid, sourceKey, inputHash: sha256(rawContent ?? ''), title: item.title, url, publishedAt: item.isoDate || item.pubDate ? new Date(item.isoDate ?? item.pubDate!) : undefined, updatedAt: item.updated ? new Date(item.updated) : undefined, rawContent, rawPayload: item })) queued += 1;
+        const validDate = (value?: string) => value && Number.isFinite(Date.parse(value)) ? new Date(value) : undefined;
+        // rss-parser substitutes Atom updated for pubDate; do not present that as publication.
+        const isAtom = /<(?:[\w-]+:)?feed[\s>]/.test(xml);
+        const publishedAt = validDate(isAtom ? item.published : item.isoDate ?? item.pubDate);
+        const updatedAt = validDate(item.updated);
+        const inputHash = sha256(JSON.stringify([rawContent ?? '', item.title ?? null, url ?? null, publishedAt ?? null, updatedAt ?? null]));
+        if (await this.repository.upsertItem(id, { guid, sourceKey, inputHash, title: item.title, url, publishedAt, updatedAt, rawContent, rawPayload: item })) queued += 1;
       }
       await this.repository.updateFetchResult(id, { title: parsed.title, etag: response.headers.get('etag'), lastModified: response.headers.get('last-modified') });
       return { fetched: items.length, queued, notModified: false };
