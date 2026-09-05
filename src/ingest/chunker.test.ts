@@ -1,0 +1,21 @@
+import { describe, expect, it } from 'vitest';
+import { chunkText } from './chunker.js';
+import { normalize, normalizedUrl, sha256 } from './ingest.service.js';
+
+describe('ingest primitives', () => {
+  it('normalizes equivalent line endings and whitespace into the same hash', () => {
+    expect(normalize('hello\r\n\r\nworld  \r\n')).toBe('hello\n\nworld');
+    expect(sha256(normalize('hello\r\nworld'))).toBe(sha256(normalize('hello\nworld')));
+  });
+
+  it('removes URL fragments for stable URL document identity', () => {
+    expect(normalizedUrl('https://example.com/a?x=1#section')).toBe('https://example.com/a?x=1');
+  });
+
+  it('splits long content into bounded, ordered chunks', () => {
+    const chunks = chunkText('a'.repeat(2200), 1000, 100);
+    expect(chunks).toHaveLength(3);
+    expect(chunks.map((chunk) => chunk.index)).toEqual([0, 1, 2]);
+    expect(chunks.every((chunk) => chunk.content.length <= 1000)).toBe(true);
+  });
+});

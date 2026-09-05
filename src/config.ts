@@ -1,0 +1,20 @@
+import 'dotenv/config';
+
+function required(name: string): string {
+  const value = process.env[name];
+  if (!value) throw new Error(`Missing required environment variable: ${name}`);
+  return value;
+}
+
+export const config = {
+  port: Number(process.env.PORT ?? 3000),
+  elasticsearchNode: process.env.ELASTICSEARCH_NODE ?? 'http://localhost:9200',
+  index: process.env.ELASTICSEARCH_INDEX ?? 'knowledge_chunks',
+  embeddingProvider: process.env.EMBEDDING_PROVIDER ?? 'openai',
+  embeddingBaseUrl: process.env.EMBEDDING_BASE_URL ?? 'https://api.openai.com/v1',
+  get embeddingApiKey() { return required('EMBEDDING_API_KEY'); },
+  embeddingModel: process.env.EMBEDDING_MODEL ?? 'text-embedding-3-small',
+  embeddingDimensions: Number(process.env.EMBEDDING_DIMENSIONS ?? 1536),
+  dashscopeEmbeddingUrl: process.env.DASHSCOPE_EMBEDDING_URL ?? 'https://dashscope.aliyuncs.com/api/v1/services/embeddings/text-embedding/text-embedding',
+  get dashscopeApiKey() { return required('DASHSCOPE_API_KEY'); },
+};
