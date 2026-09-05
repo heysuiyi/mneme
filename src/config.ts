@@ -12,6 +12,7 @@ export const config = {
   index: process.env.ELASTICSEARCH_INDEX ?? 'knowledge_chunks',
   elasticsearchUsername: process.env.ELASTICSEARCH_USERNAME,
   elasticsearchPassword: process.env.ELASTICSEARCH_PASSWORD,
+  databaseUrl: process.env.DATABASE_URL ?? 'postgresql://mneme:mneme@localhost:5432/mneme',
   embeddingProvider: process.env.EMBEDDING_PROVIDER ?? 'openai',
   embeddingBaseUrl: process.env.EMBEDDING_BASE_URL ?? 'https://api.openai.com/v1',
   get embeddingApiKey() { return required('EMBEDDING_API_KEY'); },

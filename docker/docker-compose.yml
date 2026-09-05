@@ -9,5 +9,16 @@ services:
       - "9200:9200"
     volumes:
       - esdata:/usr/share/elasticsearch/data
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: mneme
+      POSTGRES_USER: mneme
+      POSTGRES_PASSWORD: mneme
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
 volumes:
   esdata:
+  pgdata:

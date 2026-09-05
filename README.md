@@ -7,10 +7,13 @@
 ```powershell
 Copy-Item .env.example .env
 docker compose -f docker/docker-compose.yml up -d
+npm run db:migrate
 npm run dev
 ```
 
 默认使用 DashScope 原生接口：在 `.env` 填入 `DASHSCOPE_API_KEY`。`qwen3.7-text-embedding-flash` 默认是 1024 维，故 `EMBEDDING_DIMENSIONS=1024`；两者必须匹配。若改用 OpenAI-compatible 服务，设置 `EMBEDDING_PROVIDER=openai` 并填入 `EMBEDDING_API_KEY` 和 `EMBEDDING_BASE_URL`。启动 MCP stdio server：
+
+`npm run db:migrate` 可重复执行：目标数据库不存在时，会先连接 PostgreSQL 默认的 `postgres` 库并创建它，再创建 RSS feed/条目原始数据表；它不会写入 Elasticsearch。该账户需要拥有 `CREATEDB` 权限。生产环境若不授予该权限，请由 DBA 预先创建目标数据库。
 
 ```powershell
 npm run mcp
@@ -24,3 +27,14 @@ Invoke-RestMethod http://localhost:3000/search -Method Post -ContentType 'applic
 ```
 
 详见 [V0.1 MVP 架构与契约](./docs/mvp-architecture.md)。
+
+## RSS 验证流程
+
+```powershell
+# 1. 新增一个 RSS 或 Atom feed，记录返回的 id。
+Invoke-RestMethod http://localhost:3000/rss/feeds -Method Post -ContentType 'application/json' -Body '{"url":"https://example.com/feed.xml"}'
+# 2. 拉取条目到 PostgreSQL（不写入 ES）。
+Invoke-RestMethod http://localhost:3000/rss/feeds/<id>/sync -Method Post
+# 3. 消费 pending 条目，正文解析、向量化并写入 ES。
+Invoke-RestMethod http://localhost:3000/rss/process -Method Post -ContentType 'application/json' -Body '{"limit":10}'
+```
