@@ -378,4 +378,4 @@ Invoke-RestMethod http://localhost:3000/rss/process -Method Post -ContentType 'a
 
 搜索结果包含 version、publishedAt、updatedAt、ingestedAt、truncated；正文每条最多 4000 字符，总计最多 24000 字符。无当前版本或未发布版本不会返回。MCP `get_document` 可以传正整数 version 固定读取已发布的旧版，默认读取 current；已删除或未发布时返回空数组。`list_recent` 按 PG current 文档的 ingestedAt 排序，两者不再输出向量。
 
-升级、重试与单进程运行约定见 [检索修复说明](./retrieval-fixes.md)。
+升级、重试与单进程运行约定见 [检索修复说明](../operations/retrieval-fixes.md)。

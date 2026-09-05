@@ -1,6 +1,6 @@
 # Mneme
 
-下一阶段设计：[Retrieval Runtime 架构](./docs/retrieval-runtime.md) 与 [交付计划、评测门槛](./docs/retrieval-runtime-plan.md)（Proposed，尚未改变当前接口）。
+检索运行时的设计、已交付范围与剩余评测工作见 [Retrieval Runtime 架构](./docs/architecture/retrieval-runtime.md) 和 [交付计划、评测门槛](./docs/plans/retrieval-runtime-plan.md)。当前 HTTP 与 MCP 契约见 [接口文档](./docs/reference/api.md)。
 
 最小 Agent 知识检索闭环：文本、URL、Markdown/TXT → Elasticsearch → 混合检索 → MCP。
 
@@ -41,13 +41,13 @@ Invoke-RestMethod http://localhost:3000/ingest/text -Method Post -ContentType 'a
 Invoke-RestMethod http://localhost:3000/search -Method Post -ContentType 'application/json' -Body '{"query":"LangGraph 的状态管理","limit":5}'
 ```
 
-详见 [V0.1 MVP 架构与契约](./docs/mvp-architecture.md)。
+详见 [V0.1 MVP 架构与契约](./docs/architecture/mvp-architecture.md)。
 
 ## 日志管理
 
 服务输出 JSON 结构化日志，使用 `config/.env` 的 `LOG_LEVEL` 控制级别（默认 `info`）。HTTP 响应头 `X-Request-Id` 可关联请求与 MCP 工具事件；RSS 每轮使用独立 `runId`。Docker 已配置每文件 10 MB、最多 5 个文件的日志轮转。
 
-查看日志：`docker compose -f docker/docker-compose.yml logs -f --tail 100 api`。设计、字段、安全边界、查询与后续集中采集方案见 [日志管理](./docs/logging.md)。
+查看日志：`docker compose -f docker/docker-compose.yml logs -f --tail 100 api`。设计、字段、安全边界、查询与后续集中采集方案见 [日志管理](./docs/operations/logging.md)。
 
 ## RSS 验证流程
 
@@ -62,6 +62,6 @@ Invoke-RestMethod http://localhost:3000/rss/process -Method Post -ContentType 'a
 
 默认情况下，API 服务启动后会立即同步所有启用的 feed，并按 `RSS_SYNC_INTERVAL_MINUTES` 周期性继续同步和处理。使用 `PATCH /rss/feeds/:id`、请求体 `{"enabled":false}` 可暂停某个 feed。
 
-REST 接口统一返回 `{ code, message, data, requestId }`；成功码为 `SUCCESS`，失败使用中文提示与稳定错误码。原业务字段已移至 `data` 下，详见 [接口文档](./docs/api.md) 与 [Result 与异常管理](./docs/result.md)。
+REST 接口统一返回 `{ code, message, data, requestId }`；成功码为 `SUCCESS`，失败使用中文提示与稳定错误码。原业务字段已移至 `data` 下，详见 [接口文档](./docs/reference/api.md) 与 [Result 与异常管理](./docs/reference/result.md)。
 
-升级检索版本前先执行 `npm run db:migrate`；旧数据可在停止写入时运行 `npm run documents:backfill` 预先回填。详情见 [检索修复与部署说明](./docs/retrieval-fixes.md)。
+升级检索版本前先执行 `npm run db:migrate`；旧数据可在停止写入时运行 `npm run documents:backfill` 预先回填。详情见 [检索修复与部署说明](./docs/operations/retrieval-fixes.md)。

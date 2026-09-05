@@ -1,6 +1,6 @@
 # Mneme Retrieval Runtime：V2 最小架构
 
-状态：**Proposed / 待实施**。本方案收敛到 RSS 更新、简单时间控制和检索模式；当前接口与代码尚未变更。实施顺序见 [交付计划](./retrieval-runtime-plan.md)，现行契约见 [api.md](./api.md)。
+状态：**核心能力已 Implemented**。本文记录已落地的 RSS 更新、版本管理、简单时间控制与检索模式设计，也保留尚未建设的边界。现行 HTTP/MCP 契约见 [api.md](../reference/api.md)，验证与后续评测见 [交付计划](../plans/retrieval-runtime-plan.md)。
 
 ## 1. 本阶段要解决什么
 
@@ -8,7 +8,7 @@
 
 本阶段先让同一 RSS 条目的更新可被重新处理、同一文档的新旧内容可被区分、搜索默认返回当前版本。这里的 current 只表示“该来源最新成功入库的版本”，不表示系统证明了内容仍然正确。新文章也不能自动宣告其他来源的文章作废。
 
-| 当前缺口 | V2 最小改动 |
+| 原始缺口 | 已交付的最小改动 |
 |---|---|
 | publishedAt 写入 RSS 表后没有进入处理和检索链路 | 从 repository、service、ingest 一直传到 Document 与 chunks |
 | 同 guid 的内容更新后不再进入 pending | 比较输入内容，发生变化后重新排队 |
@@ -141,7 +141,7 @@ Runtime 是现有 SearchService 的演进，不是新服务或工作流平台。
 
 词法和向量分支必须使用相同时间约束；向量侧使用过滤后的候选召回，不能只拿到 Top K 后才丢掉全部过期项。当前版本检查仍在返回前执行；候选不足可有限扩充，不能取消过滤补足结果。
 
-请求示例（拟议，尚未实现）：
+请求示例（已实现）：
 
 ```json
 {
@@ -171,12 +171,12 @@ HTTP 继续用 Result，MCP 保留 content 协议外层。新增字段是加法�
 
 复用现有 requestId/operationId，增加 mode、depth、durationMs、candidateCount、returnedCount、currentVersionFilteredCount 等结构化字段，并更新 logger 白名单。记录模式与检索耗时即可起步，不增加 catalogSequence、跨库快照或新的 trace 存储系统。查询正文和向量仍不写日志。
 
-评测先用少量人工样例回答三个问题：更新后能否找到新版、时间范围是否有效、三个模式是否符合查询意图。保留现有 0.4/0.6 基线做对照，不能只因为增加了模式就宣布质量提高。详细样例见 [交付计划](./retrieval-runtime-plan.md)。
+评测先用少量人工样例回答三个问题：更新后能否找到新版、时间范围是否有效、三个模式是否符合查询意图。保留现有 0.4/0.6 基线做对照，不能只因为增加了模式就宣布质量提高。详细样例见 [交付计划](../plans/retrieval-runtime-plan.md)。
 
 ## 8. 范围与迁移
 
 本阶段不建设 validity_assertions、knownFrom/knownTo、validFrom/validTo、activationSequence/catalogSequence、content_blobs、复杂 revision_visibility、事务 outbox、索引 generation 系统或签名游标。当前没有可靠的业务失效声明来源，不为假设中的能力建立基础设施。
 
-实施时为现有文档回填 version=1/current=true，保留已有 documentId；旧 createdAt 可作为带迁移说明的 ingestedAt，publishedAt 只从可关联 RSS 元数据补齐。无法可靠关联的来源保持未知，不强行合并文档。按需要做一次索引字段迁移，不将它扩展成常驻索引代次平台。
+本次实施已为现有文档回填 `version=1/current=true`，并保留已有 `documentId`；旧 `createdAt` 可作为带迁移说明的 `ingestedAt`，`publishedAt` 只从可关联 RSS 元数据补齐。无法可靠关联的来源保持未知，不强行合并文档。索引字段迁移保持一次性处理，不扩展为常驻索引代次平台。
 
-迁移中核对 RSS item 与旧 documentId 的映射，让后续同 sourceKey 更新继续使用旧身份。已经被全局去重吞掉的来源需要从 RSS 原始记录重新处理恢复；已删除的旧正文无法凭空恢复。代码实施前备份现有索引和 RSS 数据，首期变更只在验证环境验收后部署。
+迁移会核对 RSS item 与旧 `documentId` 的映射，让后续同 `sourceKey` 更新继续使用旧身份。已经被全局去重吞掉的来源需要从 RSS 原始记录重新处理恢复；已删除的旧正文无法凭空恢复。后续升级仍应先备份现有索引和 RSS 数据，并在验证环境验收后部署。
