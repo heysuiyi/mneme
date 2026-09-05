@@ -41,6 +41,12 @@ Invoke-RestMethod http://localhost:3000/search -Method Post -ContentType 'applic
 
 详见 [V0.1 MVP 架构与契约](./docs/mvp-architecture.md)。
 
+## 日志管理
+
+服务输出 JSON 结构化日志，使用 `config/.env` 的 `LOG_LEVEL` 控制级别（默认 `info`）。HTTP 响应头 `X-Request-Id` 可关联请求与 MCP 工具事件；RSS 每轮使用独立 `runId`。Docker 已配置每文件 10 MB、最多 5 个文件的日志轮转。
+
+查看日志：`docker compose -f docker/docker-compose.yml logs -f --tail 100 api`。设计、字段、安全边界、查询与后续集中采集方案见 [日志管理](./docs/logging.md)。
+
 ## RSS 验证流程
 
 ```powershell

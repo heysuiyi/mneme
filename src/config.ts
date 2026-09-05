@@ -1,6 +1,7 @@
 import dotenv from 'dotenv';
 import fs from 'node:fs';
 import path from 'node:path';
+import { parseLogLevel } from './logging/logger.js';
 
 const configPath = path.resolve('config/.env');
 const values = dotenv.parse(fs.readFileSync(configPath));
@@ -16,6 +17,7 @@ function value(name: string, fallback: string): string {
 }
 
 export const config = {
+  logLevel: parseLogLevel(value('LOG_LEVEL', 'info')),
   port: Number(value('PORT', '3000')),
   elasticsearchNode: value('ELASTICSEARCH_NODE', 'http://localhost:9200'),
   index: value('ELASTICSEARCH_INDEX', 'knowledge_chunks'),

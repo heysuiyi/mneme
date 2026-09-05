@@ -1,6 +1,9 @@
 import Parser from 'rss-parser';
 import { IngestService, normalizedUrl } from '../ingest/ingest.service.js';
 import { RssRepository } from './rss.repository.js';
+import { createLogger } from '../logging/logger.js';
+
+const logger = createLogger('rss');
 
 type FeedItem = { guid?: string; id?: string; link?: string; title?: string; pubDate?: string; isoDate?: string; content?: string; contentSnippet?: string; contentEncoded?: string };
 const parser = new Parser<Record<string, never>, FeedItem>({ customFields: { item: [['content:encoded', 'contentEncoded']] } });
@@ -44,11 +47,13 @@ export class RssService {
       try {
         const outcome = await this.processItem(item);
         await this.repository.finishItem(item.id, outcome.status, outcome.documentId, outcome.error);
+        logger[outcome.status === 'failed' ? 'warn' : 'info']('rss.item.processed', { itemId: item.id, feedId: item.feedId, outcome: outcome.status, documentId: outcome.documentId });
         if (outcome.status === 'indexed_rss') result.indexedRss += 1;
         if (outcome.status === 'indexed_fulltext') result.indexedFulltext += 1;
         if (outcome.status === 'skipped') result.skipped += 1;
         if (outcome.status === 'failed') result.failed += 1;
       } catch (error) {
+        logger.error('rss.item.failed', { itemId: item.id, feedId: item.feedId, error });
         await this.repository.finishItem(item.id, 'failed', undefined, error instanceof Error ? error.message : 'Unknown processing error');
         result.failed += 1;
       }
