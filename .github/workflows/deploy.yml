@@ -41,4 +41,4 @@ jobs:
         run: docker compose -f docker/docker-compose.yml up -d --build api
 
       - name: Verify health endpoint
-        run: curl --fail --retry 12 --retry-connrefused --retry-delay 2 http://127.0.0.1:3000/health
+        run: curl --fail --retry 12 --retry-connrefused --retry-delay 2 http://127.0.0.1:3010/health
