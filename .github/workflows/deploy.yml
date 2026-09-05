@@ -28,7 +28,7 @@ jobs:
 
     steps:
       - name: Check out the tested commit
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
           # config/.env is intentionally ignored and is managed on the server.
