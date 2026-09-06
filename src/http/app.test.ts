@@ -13,7 +13,7 @@ let base: string;
 const services = {
   ingest: { ingest: vi.fn() },
   search: { search: vi.fn() },
-  documents: { delete: vi.fn() },
+  documents: { delete: vi.fn(), recentPage: vi.fn() },
   rss: {
     addFeed: vi.fn(), listFeeds: vi.fn(), deleteFeed: vi.fn(), setFeedEnabled: vi.fn(),
     syncFeed: vi.fn(), processPending: vi.fn(), retryItem: vi.fn(),
@@ -26,6 +26,7 @@ beforeEach(async () => {
   services.ingest.ingest.mockResolvedValue({ documentId: id, status: 'indexed', chunks: 1 });
   services.search.search.mockResolvedValue([]);
   services.documents.delete.mockResolvedValue(0);
+  services.documents.recentPage.mockResolvedValue({ items: [], page: 1, pageSize: 10, total: 0 });
   services.rss.addFeed.mockResolvedValue(id);
   services.rss.listFeeds.mockResolvedValue([]);
   services.rss.deleteFeed.mockResolvedValue(true);
@@ -61,6 +62,7 @@ describe('REST Result contract', () => {
       ['/health', 'GET', undefined, 200, { ok: true }],
       ['/ingest/text', 'POST', { content: '正文' }, 201, { documentId: id, status: 'indexed', chunks: 1 }],
       ['/search', 'POST', { query: '知识' }, 200, { results: [] }],
+      ['/documents/recent', 'GET', undefined, 200, { items: [], page: 1, pageSize: 10, total: 0 }],
       [`/documents/${id}`, 'DELETE', undefined, 200, { documentId: id, deletedChunks: 0 }],
       ['/rss/feeds', 'POST', { url: 'https://example.com/rss' }, 201, { id }],
       ['/rss/feeds', 'GET', undefined, 200, { feeds: [] }],
@@ -75,6 +77,17 @@ describe('REST Result contract', () => {
       expect(response.status).toBe(status);
       expect(result).toMatchObject({ code: 'SUCCESS', message: '操作成功', data });
     }
+  });
+
+  it('returns recently ingested documents in pages', async () => {
+    services.documents.recentPage.mockResolvedValueOnce({ items: [], page: 2, pageSize: 20, total: 31 });
+    const { response, result } = await request('/documents/recent?page=2&pageSize=20');
+    expect(response.status).toBe(200);
+    expect(result.data).toEqual({ items: [], page: 2, pageSize: 20, total: 31 });
+    expect(services.documents.recentPage).toHaveBeenCalledWith(2, 20);
+    const invalid = await request('/documents/recent?page=0&pageSize=51');
+    expect(invalid.response.status).toBe(400);
+    expect(invalid.result.code).toBe('VALIDATION_ERROR');
   });
 
   it('classifies validation, missing resources, conflicts, upstream and unexpected failures', async () => {

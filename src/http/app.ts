@@ -25,6 +25,13 @@ export function createHttpApp(services: ReturnType<typeof createServices>) {
     const body = z.object({ query: z.string().trim().min(1), limit: z.number().int().min(1).max(20).optional(), mode: z.enum(['balanced', 'exact', 'explore']).optional(), depth: z.enum(['snippet', 'context']).optional(), time: z.object({ from: z.string().optional(), to: z.string().optional(), preferRecent: z.boolean().optional() }).optional() }).parse(req.body);
     sendResult(res, { results: await services.search.search(body.query, body.limit, { mode: body.mode as SearchMode | undefined, depth: body.depth, time: body.time }) });
   });
+  app.get('/documents/recent', async (req, res) => {
+    const query = z.object({
+      page: z.coerce.number().int().min(1).optional().default(1),
+      pageSize: z.coerce.number().int().min(1).max(50).optional().default(10),
+    }).parse(req.query);
+    sendResult(res, await services.documents.recentPage(query.page, query.pageSize));
+  });
   app.delete('/documents/:documentId', async (req, res) => {
     const documentId = z.string().trim().min(1).parse(req.params.documentId);
     sendResult(res, { documentId, deletedChunks: await services.documents.delete(documentId) });

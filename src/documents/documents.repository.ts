@@ -20,7 +20,14 @@ export class DocumentsRepository {
   async current(id: string) { return (await this.rows('WHERE document_id=$1 AND current AND NOT deleted', [id]))[0]; }
   async published(id: string, version: number) { return (await this.rows('WHERE document_id=$1 AND version=$2 AND NOT deleted', [id, version]))[0]; }
   async currents(ids: string[]) { return this.rows('WHERE document_id=ANY($1::text[]) AND current AND NOT deleted', [ids]); }
-  async recent(limit: number) { return this.rows('WHERE current AND NOT deleted ORDER BY ingested_at DESC, document_id LIMIT $1', [limit]); }
+  async recent(limit: number) { return this.rows('WHERE current AND NOT deleted ORDER BY ingested_at DESC, document_id DESC LIMIT $1', [limit]); }
+  async recentPage(offset: number, limit: number) {
+    return this.rows('WHERE current AND NOT deleted ORDER BY ingested_at DESC, document_id DESC OFFSET $1 LIMIT $2', [offset, limit]);
+  }
+  async countCurrent(): Promise<number> {
+    const result = await postgres.query<{ count: string }>('SELECT COUNT(*) AS count FROM documents WHERE current AND NOT deleted');
+    return Number(result.rows[0]?.count ?? 0);
+  }
   async isCurrent(id: string, version: number) { return (await this.current(id))?.version === version; }
   async remove(id: string): Promise<void> {
     // Keep version numbers and identity, but hide every version before physical deletion.

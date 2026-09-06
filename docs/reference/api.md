@@ -185,6 +185,34 @@ Invoke-RestMethod http://localhost:3000/ingest/file -Method Post -Form @{ file =
 
 `title` 与 `url` 仅在原始文档具备对应字段时出现；`score` 是本次混合检索中的相对分数，不应跨请求比较。
 
+## 文档列表
+
+### `GET /documents/recent`
+
+倒序分页查询当前有效文章，按入库时间 `ingestedAt` 从新到旧排列；入库时间相同时按 `documentId` 倒序，确保翻页顺序稳定。已删除和历史版本不会返回，文章内容为首个分块且不包含向量。
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `page` | integer | 否 | 页码，从 `1` 开始，默认 `1`。 |
+| `pageSize` | integer | 否 | 每页数量，范围 `1`–`50`，默认 `10`。 |
+
+响应 `200`（以下仅展示 `data`）：
+
+```json
+{
+  "items": [{
+    "documentId": "21f26c3d-5d4e-4d55-a913-4ce3ccf48af5",
+    "version": 1,
+    "title": "LangGraph Notes",
+    "content": "文章首个分块。",
+    "ingestedAt": "2026-09-06T01:00:00.000Z"
+  }],
+  "page": 1,
+  "pageSize": 10,
+  "total": 42
+}
+```
+
 ## 文档删除
 
 ### `DELETE /documents/:documentId`
