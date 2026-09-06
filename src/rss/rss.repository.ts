@@ -2,9 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { postgres } from '../postgres/postgres.service.js';
 
 export type RssItemStatus = 'pending' | 'processing' | 'indexed_rss' | 'indexed_fulltext' | 'skipped' | 'failed';
-export interface NewRssItem { guid: string; sourceKey: string; inputHash: string; title?: string; url?: string; publishedAt?: Date; updatedAt?: Date; rawContent?: string; rawPayload?: unknown; }
+export type RssContentKind = 'encoded' | 'content' | 'snippet';
+export interface NewRssItem { guid: string; sourceKey: string; inputHash: string; title?: string; url?: string; publishedAt?: Date; updatedAt?: Date; rawContent?: string; rawContentKind?: RssContentKind; rawPayload?: unknown; }
 export interface RssFeed { id: string; url: string; title?: string; enabled: boolean; etag?: string; lastModified?: string; }
-export interface RssItem { id: string; feedId: string; guid: string; sourceKey: string; inputHash: string; title?: string; url?: string; publishedAt?: string; updatedAt?: string; rawContent?: string; processingStatus: RssItemStatus; }
+export interface RssItem { id: string; feedId: string; guid: string; sourceKey: string; inputHash: string; title?: string; url?: string; publishedAt?: string; updatedAt?: string; rawContent?: string; rawContentKind?: RssContentKind; processingStatus: RssItemStatus; }
 
 /** Persistence boundary for a future RSS fetcher and worker. It intentionally performs no parsing or ES writes. */
 export class RssRepository {
@@ -48,15 +49,15 @@ export class RssRepository {
 
   async upsertItem(feedId: string, item: NewRssItem): Promise<boolean> {
     const result = await postgres.query(
-      `INSERT INTO rss_items (id, feed_id, guid, source_key, input_hash, title, url, published_at, source_updated_at, raw_content, raw_payload)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+      `INSERT INTO rss_items (id, feed_id, guid, source_key, input_hash, title, url, published_at, source_updated_at, raw_content, raw_content_kind, raw_payload)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
        ON CONFLICT (feed_id, guid) DO UPDATE SET
          source_key = EXCLUDED.source_key, title = EXCLUDED.title, url = EXCLUDED.url, published_at = EXCLUDED.published_at, source_updated_at = EXCLUDED.source_updated_at,
-         raw_content = EXCLUDED.raw_content, raw_payload = EXCLUDED.raw_payload,
+         raw_content = EXCLUDED.raw_content, raw_content_kind = EXCLUDED.raw_content_kind, raw_payload = EXCLUDED.raw_payload,
          processing_status = CASE WHEN rss_items.input_hash IS DISTINCT FROM EXCLUDED.input_hash THEN 'pending' ELSE rss_items.processing_status END,
          input_hash = EXCLUDED.input_hash, updated_at = NOW()
        RETURNING processing_status = 'pending' AS queued`,
-      [randomUUID(), feedId, item.guid, item.sourceKey, item.inputHash, item.title ?? null, item.url ?? null, item.publishedAt ?? null, item.updatedAt ?? null, item.rawContent ?? null, item.rawPayload ? JSON.stringify(item.rawPayload) : null],
+      [randomUUID(), feedId, item.guid, item.sourceKey, item.inputHash, item.title ?? null, item.url ?? null, item.publishedAt ?? null, item.updatedAt ?? null, item.rawContent ?? null, item.rawContentKind ?? null, item.rawPayload ? JSON.stringify(item.rawPayload) : null],
     );
     return result.rows[0]?.queued ?? false;
   }
@@ -68,7 +69,7 @@ export class RssRepository {
        )
        UPDATE rss_items AS item SET processing_status = 'processing', updated_at = NOW()
        FROM candidates WHERE item.id = candidates.id
-       RETURNING item.id, item.feed_id AS "feedId", item.guid, item.source_key AS "sourceKey", item.input_hash AS "inputHash", item.title, item.url, item.published_at AS "publishedAt", item.source_updated_at AS "updatedAt", item.raw_content AS "rawContent", item.processing_status AS "processingStatus"`,
+       RETURNING item.id, item.feed_id AS "feedId", item.guid, item.source_key AS "sourceKey", item.input_hash AS "inputHash", item.title, item.url, item.published_at AS "publishedAt", item.source_updated_at AS "updatedAt", item.raw_content AS "rawContent", item.raw_content_kind AS "rawContentKind", item.processing_status AS "processingStatus"`,
       [limit],
     );
     return result.rows;

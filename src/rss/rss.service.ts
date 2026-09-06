@@ -1,7 +1,7 @@
 import { AppError } from '../http/errors.js';
 import Parser from 'rss-parser';
 import { IngestService, normalizedUrl, sha256 } from '../ingest/ingest.service.js';
-import { RssRepository, type RssItem } from './rss.repository.js';
+import { RssRepository, type RssContentKind, type RssItem } from './rss.repository.js';
 import { createLogger } from '../logging/logger.js';
 
 const logger = createLogger('rss');
@@ -36,14 +36,20 @@ export class RssService {
         if (!guid) { logger.warn('rss.item.skipped', { feedId: id }); continue; }
         const url = item.link ? normalizedUrl(item.link) : undefined;
         const sourceKey = `rss:${id}:${item.guid ?? item.id ?? url!}`;
-        const rawContent = item.contentEncoded ?? item.content ?? item.contentSnippet;
+        const [rawContent, rawContentKind]: [string | undefined, RssContentKind | undefined] = item.contentEncoded
+          ? [item.contentEncoded, 'encoded']
+          : item.content
+            ? [item.content, 'content']
+            : item.contentSnippet
+              ? [item.contentSnippet, 'snippet']
+              : [undefined, undefined];
         const validDate = (value?: string) => value && Number.isFinite(Date.parse(value)) ? new Date(value) : undefined;
         // rss-parser substitutes Atom updated for pubDate; do not present that as publication.
         const isAtom = /<(?:[\w-]+:)?feed[\s>]/.test(xml);
         const publishedAt = validDate(isAtom ? item.published : item.isoDate ?? item.pubDate);
         const updatedAt = validDate(item.updated);
-        const inputHash = sha256(JSON.stringify([rawContent ?? '', item.title ?? null, url ?? null, publishedAt ?? null, updatedAt ?? null]));
-        if (await this.repository.upsertItem(id, { guid, sourceKey, inputHash, title: item.title, url, publishedAt, updatedAt, rawContent, rawPayload: item })) queued += 1;
+        const inputHash = sha256(JSON.stringify([rawContent ?? '', rawContentKind ?? null, item.title ?? null, url ?? null, publishedAt ?? null, updatedAt ?? null]));
+        if (await this.repository.upsertItem(id, { guid, sourceKey, inputHash, title: item.title, url, publishedAt, updatedAt, rawContent, rawContentKind, rawPayload: item })) queued += 1;
       }
       await this.repository.updateFetchResult(id, { title: parsed.title, etag: response.headers.get('etag'), lastModified: response.headers.get('last-modified') });
       return { fetched: items.length, queued, notModified: false };
@@ -76,7 +82,7 @@ export class RssService {
 
   private async processItem(item: RssItem): Promise<{ status: 'indexed_rss' | 'indexed_fulltext' | 'skipped' | 'failed'; documentId?: string; error?: string }> {
     // Feed-provided full content is preferred: it is stable, avoids anti-bot blocks, and is already tied to the entry.
-    if (this.hasUsableRssContent(item.rawContent)) {
+    if (this.hasUsableRssContent(item.rawContent, item.rawContentKind)) {
       const outcome = await this.ingest.ingest({ sourceType: 'rss', source: item.sourceKey, sourceKey: item.sourceKey, url: item.url, title: item.title, publishedAt: item.publishedAt, updatedAt: item.updatedAt, content: item.rawContent! });
       return outcome.status === 'duplicate'
         ? { status: 'skipped', documentId: outcome.documentId }
@@ -93,7 +99,10 @@ export class RssService {
     }
   }
 
-  private hasUsableRssContent(content: string | undefined): boolean {
+  private hasUsableRssContent(content: string | undefined, kind: RssContentKind | undefined): boolean {
+    // Snippets are descriptions, not article bodies. Undefined is a legacy row, so prefer
+    // extracting its URL as well rather than preserving a possibly truncated old entry.
+    if (kind === 'snippet' || kind === undefined) return false;
     // Short RSS descriptions rarely contain enough context for semantic retrieval.
     return (content?.replace(/\s+/g, ' ').trim().length ?? 0) >= 160;
   }

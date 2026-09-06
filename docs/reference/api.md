@@ -4,7 +4,7 @@
 
 ## 基本约定
 
-- 默认服务地址：`http://localhost:3000`
+- 默认服务地址：`http://localhost:3010`
 - JSON 请求使用 `Content-Type: application/json`；上传文件使用 `multipart/form-data`。
 - 所有响应都会带有服务端生成的 `X-Request-Id` 响应头，可用于排查日志。
 - HTTP API 当前未内置认证。生产环境应在反向代理或 API Gateway 层配置 HTTPS 与认证，尤其是 `/mcp`。
