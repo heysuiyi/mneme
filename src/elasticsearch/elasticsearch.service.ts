@@ -5,6 +5,13 @@ import { config } from '../config.js';
 import type { KnowledgeChunk } from '../types.js';
 
 export class ElasticsearchService {
+  async storageStats() {
+    const result = await this.client.indices.stats({ index: config.index, metric: ['docs', 'store'] }, { requestTimeout: 5000, maxRetries: 0 });
+    if (result._shards.failed > 0) throw new Error('Incomplete index statistics');
+    return { chunks: result._all.primaries?.docs?.count ?? null,
+      primaryStoreBytes: result._all.primaries?.store?.size_in_bytes ?? null,
+      totalStoreBytes: result._all.total?.store?.size_in_bytes ?? null };
+  }
   readonly client = new Client({
     node: config.elasticsearchNode,
     ...(config.elasticsearchUsername && config.elasticsearchPassword

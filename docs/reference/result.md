@@ -50,6 +50,7 @@ SDK 自身生成的协议及工具入参校验消息仍保留其默认行为，�
 
 | code | HTTP | 中文提示 |
 |---|---|---|
+| `RSS_SCHEDULER_RUNNING` | 409 | RSS 调度任务正在执行 |
 | `VALIDATION_ERROR` | 400 | 请求参数不正确，请检查后重试 |
 | `INVALID_JSON` | 400 | 请求体不是有效的 JSON |
 | `INVALID_REQUEST` | 400 | 请求格式不正确 |

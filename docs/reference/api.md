@@ -67,6 +67,27 @@
 }
 ```
 
+## 存储与引擎状态
+
+### `GET /system/stats`
+
+返回本项目索引的物理统计和数据库可用状态。结果缓存 5 秒，`checkedAt` 为采样完成时间。HTTP 200，`data` 示例：
+
+```json
+{
+  "checkedAt": "2026-09-07T01:00:00.000Z",
+  "postgres": { "status": "available" },
+  "elasticsearch": {
+    "status": "available", "index": "knowledge_chunks",
+    "chunks": 300, "primaryStoreBytes": 1024000, "totalStoreBytes": 2048000
+  }
+}
+```
+
+`index` 为实际配置索引名；`chunks` 是主分片中尚未删除的 Lucene 文档数，当前无 nested 映射时对应物理 Chunk 数，可能包含历史版本，不是有效文章数。`primaryStoreBytes` 为主分片存储字节数；`totalStoreBytes` 包含已分配副本。统计不包括共享集群中的其他索引。
+
+两个引擎分别探测。某个引擎探测失败时，其 `status` 为 `unavailable`，ES 指标为 null，保留另一个引擎的结果，不返回底层异常。探测失败可能由权限不足或超时导致，不等同于确定宕机；ES 分片统计不完整也按不可用处理。此接口不替代 `/health`。
+
 ## 知识入库
 
 入库会规范化内容、按内容哈希去重、分块、生成向量并写入 Elasticsearch。成功创建或命中重复内容均返回入库结果；重复内容的 `chunks` 为 `0`。
@@ -356,11 +377,126 @@ RSS/Atom Feed 元数据和原始条目存储在 PostgreSQL；条目同步与正�
 }
 ```
 
+### `GET /rss/items`
+
+分页查看条目，例如 `/rss/items?status=failed&limit=5` 用于异常卡片。
+
+| 参数 | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `status` | string | 不限制 | pending、processing、indexed_rss、indexed_fulltext、skipped、failed。 |
+| `feedId` | UUID | 不限制 | 按订阅源筛选；不存在的源返回空列表。 |
+| `page` | integer | 1 | 范围 1–1000000。 |
+| `limit` | integer | 20 | 每页条数，范围 1–100。 |
+
+按条目 `updatedAt`、ID 倒序返回；状态变化期间分页结果可能移动。响应 `data`：
+
+```json
+{
+  "page": 1, "limit": 5, "total": 1,
+  "items": [{
+    "id": "ce2844f9-9800-46ed-8050-f49a0888c811",
+    "title": "示例文章", "url": "https://example.com/article",
+    "feedId": "21f26c3d-5d4e-4d55-a913-4ce3ccf48af5", "feedTitle": "示例源",
+    "status": "failed", "processedAt": "2026-09-07T01:00:00+00:00",
+    "updatedAt": "2026-09-07T01:00:00+00:00", "documentId": null,
+    "errorMessage": "条目缺少可用正文和文章地址"
+  }]
+}
+```
+
+标题、URL、源标题、处理时间、文档 ID 均可能为 null。`errorMessage` 只对失败条目返回受控提示；未知错误提示按条目标识查询日志，不暴露原始 SQL、配置或堆栈。列表不返回原始正文、原始载荷或向量。`total` 为筛选后的总数，超出末页仍返回真实总数和空 items。
+
+### `GET /rss/scheduler`
+
+查看当前进程调度状态，响应 `data`：
+
+```json
+{
+  "enabled": true, "running": false, "currentRunId": null,
+  "lastFinishedAt": "2026-09-07T01:00:00.000Z",
+  "nextRunAt": "2026-09-07T01:30:00.000Z",
+  "intervalMinutes": 30, "batchSize": 10
+}
+```
+
+`lastFinishedAt` 是最近一次结束的轮次时间，包含失败轮次，首次运行前为 null；启动时从历史恢复。`nextRunAt` 是下次计划触发时间，关闭时为 null；任务尚未结束时跳过触发，并非保证执行时间。执行期间 `currentRunId` 为本轮 ID，否则为 null。
+
+### `POST /rss/scheduler/trigger`
+
+请求体可省略或传 `{}`。立即异步执行一轮：串行同步所有启用源，再处理 `batchSize` 条待处理数据，单源失败继续其他源。响应 HTTP 202，`data` 为 `{ "runId": "UUID" }`。通过 `/rss/scheduler` 查看当前执行状态，通过 `/analytics/runs` 按 ID 查找历史结果。
+
+已有轮次运行时返回 HTTP 409、`RSS_SCHEDULER_RUNNING`；自动调度关闭时仍允许手动执行。接受请求前先持久化历史，保存失败返回错误且不启动任务。一次只消费一批积压条目，不保证清空队列。防重叠覆盖定时轮次和手动轮次，原有单源同步与 `/rss/process` 不属于调度轮次。
+
+### `PATCH /rss/scheduler`
+
+请求体为 `{ "enabled": false }` 或 `{ "enabled": true }`，只接受布尔值；成功返回与 GET 相同的状态结构。设置保存到 PostgreSQL 后才生效，保存失败保持当前开关。
+
+首次启动用 `RSS_SCHEDULER_ENABLED` 初始化设置，之后以数据库设置为准，修改配置文件不覆盖已保存的开关。关闭时停止后续自动触发，当前轮次继续执行；重新启用从一个完整间隔后触发，需要立即执行时调用 trigger。重复启用不重置已有定时器。服务启动时如果开关开启，仍立即执行一轮。沿用单进程部署约定，不提供多实例分布式调度锁。
+
 ### `POST /rss/items/:id/retry`
 
 将状态为 `failed` 的条目重置为 `pending`。只有失败条目可重试。
 
+重试只重新排队，不立即执行处理；可等待自动调度或调用手动 trigger。
+
 成功响应 `200`，`data` 为 `{ "reset": true }`；未找到条目或该条目不是失败状态时响应 `404`，错误码为 `RSS_ITEM_NOT_RETRYABLE`，`data` 为 `null`。
+
+## 数据可视化统计
+
+`/analytics` 为前端仪表盘提供只读数据，统一返回 Result。部署前执行 `npm run db:migrate`，创建任务历史表。可搭配 `/documents/recent` 展示文章列表，搭配现有 RSS 接口管理订阅源。
+
+### `GET /analytics/overview`
+
+返回当前数据库快照统计，`data` 示例：
+
+```json
+{
+  "documents": 100,
+  "feeds": 5,
+  "enabledFeeds": 4,
+  "rssItems": 130,
+  "documentsBySource": { "rss": 90, "url": 5, "text": 3, "file": 2 },
+  "itemsByStatus": { "pending": 20, "processing": 0, "indexed_rss": 70, "indexed_fulltext": 20, "skipped": 15, "failed": 5 },
+  "scheduler": { "enabled": true, "intervalMinutes": 30, "batchSize": 10 }
+}
+```
+
+- `documents` 和 `documentsBySource`：PG 中 `current=true` 且未删除的有效文章，不包含历史版本；不是 ES 分块数或物理存储容量。
+- `rssItems` 和 `itemsByStatus`：当前仍保留的 RSS 条目及其最新状态，各状态始终返回，空库为 0。`indexed_rss`/`indexed_fulltext` 是处理成功数，`skipped` 可能包含重复文章，不代表新增文章。删除 Feed 会级联删除其条目，但不会自动删除知识库文章，因此两类数量不能直接相减。
+- `scheduler`：当前进程配置；间隔为固定轮询间隔，启动立即执行，上一轮未结束时跳过该次触发，不保证精确的下一轮执行时间。
+
+### `GET /analytics/trend?days=30`
+
+`days` 为整数，范围 1–366，默认 30。返回包含今天的连续 UTC 自然日，升序排列，无数据日期补 0：
+
+```json
+{ "timezone": "UTC", "days": 1, "items": [{ "date": "2026-09-07", "publishedVersions": 12, "newRssItems": 18 }] }
+```
+
+`publishedVersions` 按文章版本的 `ingested_at` 计数，包含更新发布的版本及已软删除版本，不是独立文章新增数，重复入库不会新增版本。`newRssItems` 按条目 `created_at` 计数，条目更新/重新排队不计为新增；删除 Feed 后相关历史统计也随之减少。旧数据回填保留的时间决定历史归属，无法还原未记录的操作事件。
+
+### `GET /analytics/runs?page=1&pageSize=20`
+
+`page` 为 1–1000000 的整数，默认 1；`pageSize` 为 1–100 的整数，默认 20。按开始时间、ID 倒序分页，超出范围的页面返回空数组和真实总数。
+
+```json
+{
+  "page": 1, "pageSize": 20, "total": 1,
+  "items": [{
+    "id": "ce2844f9-9800-46ed-8050-f49a0888c811",
+    "startedAt": "2026-09-07T01:00:00+00:00",
+    "finishedAt": "2026-09-07T01:00:02+00:00",
+    "durationMs": 2000, "status": "completed",
+    "counters": { "feeds": 1, "syncedFeeds": 1, "failedFeeds": 0, "fetched": 12, "queued": 10, "notModifiedFeeds": 0, "claimed": 10, "indexedRss": 6, "indexedFulltext": 2, "skipped": 2, "failed": 0 }
+  }]
+}
+```
+
+状态：`running` 执行中，`completed` 无失败，`partial` 部分 Feed 同步或条目处理失败，`failed` 整轮异常，`interrupted` 服务启动时发现上次未完成。运行中或中断记录的 `finishedAt`、`durationMs` 为 null，`counters` 为 `{}`，前端应显示未知而非 0。计数在整轮结束后写入，耗时单位为毫秒。
+
+`feeds` 是本轮启用源数，`syncedFeeds` 含 304 响应，`failedFeeds` 是同步失败数；`fetched`/`queued` 累加同步接口结果，`queued` 可能包含重新排队的旧条目。其余字段与 `/rss/process` 一致，处理队列可能包含此前轮次的积压，不应当作本轮抓取转化率。
+
+历史从升级后开始记录，涵盖自动调度和手动 trigger 轮次；单源同步和 `/rss/process` 不产生轮次历史，但会改变总览和趋势。沿用项目单进程运行约定，启动会将遗留 running 标为 interrupted。自动轮次记录失败会写日志且继续工作，因此数据库故障期间可能缺失记录或留下 running 状态；手动 trigger 的初始记录失败则不启动工作。任务历史暂不自动清理，不返回底层错误信息。
 
 ## MCP（Streamable HTTP）
 

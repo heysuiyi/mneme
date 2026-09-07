@@ -11,10 +11,14 @@ const id = 'ce2844f9-9800-46ed-8050-f49a0888c811';
 let server: Server;
 let base: string;
 const services = {
+  system: { stats: vi.fn() },
+  scheduler: { getStatus: vi.fn(), setEnabled: vi.fn(), trigger: vi.fn() },
+  analytics: { overview: vi.fn(), trend: vi.fn(), runs: vi.fn() },
   ingest: { ingest: vi.fn() },
   search: { search: vi.fn() },
   documents: { delete: vi.fn(), recentPage: vi.fn() },
   rss: {
+    listItems: vi.fn(),
     addFeed: vi.fn(), listFeeds: vi.fn(), deleteFeed: vi.fn(), setFeedEnabled: vi.fn(),
     syncFeed: vi.fn(), processPending: vi.fn(), retryItem: vi.fn(),
   },
@@ -57,6 +61,38 @@ async function request(path: string, method = 'GET', body?: unknown) {
 }
 
 describe('REST Result contract', () => {
+  it('provides system, item and scheduler management endpoints', async () => {
+    services.system.stats.mockResolvedValue({ postgres: { status: 'available' } });
+    expect((await request('/system/stats')).result.data.postgres.status).toBe('available');
+    services.rss.listItems.mockResolvedValue({ items: [], total: 0, page: 1, limit: 5 });
+    expect((await request('/rss/items?status=failed&limit=5')).result.data.limit).toBe(5);
+    expect(services.rss.listItems).toHaveBeenCalledWith({ status: 'failed', page: 1, limit: 5 });
+    services.scheduler.getStatus.mockReturnValue({ enabled: false, running: false });
+    expect((await request('/rss/scheduler')).result.data.enabled).toBe(false);
+    services.scheduler.setEnabled.mockResolvedValue({ enabled: true });
+    expect((await request('/rss/scheduler', 'PATCH', { enabled: true })).result.data.enabled).toBe(true);
+    services.scheduler.trigger.mockResolvedValue({ runId: id });
+    expect((await request('/rss/scheduler/trigger', 'POST')).response.status).toBe(202);
+    services.scheduler.trigger.mockRejectedValue(new AppError('RSS_SCHEDULER_RUNNING'));
+    expect((await request('/rss/scheduler/trigger', 'POST')).response.status).toBe(409);
+    for (const path of ['/rss/items?status=invalid', '/rss/items?limit=101', '/rss/items?page=0', '/rss/items?feedId=invalid']) {
+      expect((await request(path)).response.status).toBe(400);
+    }
+    expect((await request('/rss/scheduler', 'PATCH', { enabled: 'false' })).response.status).toBe(400);
+  });
+  it('exposes analytics with defaults and rejects invalid chart/page parameters', async () => {
+    services.analytics.overview.mockResolvedValue({ documents: 12 });
+    services.analytics.trend.mockResolvedValue({ days: 30, items: [] });
+    services.analytics.runs.mockResolvedValue({ page: 1, pageSize: 20, total: 0, items: [] });
+    expect((await request('/analytics/overview')).result.data).toEqual({ documents: 12 });
+    expect((await request('/analytics/trend')).result.data.days).toBe(30);
+    expect(services.analytics.trend).toHaveBeenCalledWith(30);
+    expect((await request('/analytics/runs')).result.data.total).toBe(0);
+    expect(services.analytics.runs).toHaveBeenCalledWith(1, 20);
+    for (const path of ['/analytics/trend?days=0', '/analytics/trend?days=367', '/analytics/trend?days=abc', '/analytics/runs?page=1.5', '/analytics/runs?pageSize=101']) {
+      expect((await request(path)).response.status).toBe(400);
+    }
+  });
   it('wraps each JSON success endpoint exactly once, preserving status and payload', async () => {
     const cases: [string, string, unknown, number, unknown][] = [
       ['/health', 'GET', undefined, 200, { ok: true }],

@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type { createServices } from '../app.js';
 import { ingestRouter } from '../ingest/ingest.controller.js';
 import { rssRouter } from '../rss/rss.controller.js';
+import { analyticsRouter } from '../analytics/analytics.controller.js';
 import { mcpHttpRouter } from '../mcp/mcp.http.js';
 import { requestLogging } from '../logging/http.js';
 import { errorHandler, notFound } from './error-handler.js';
@@ -19,7 +20,9 @@ export function createHttpApp(services: ReturnType<typeof createServices>) {
   app.use(express.json({ limit: '5mb' }));
   app.get('/health', (_req, res) => sendResult(res, { ok: true }));
   app.use('/ingest', ingestRouter(services.ingest));
-  app.use('/rss', rssRouter(services.rss));
+  app.use('/rss', rssRouter(services.rss, services.scheduler));
+  app.get('/system/stats', async (_req, res) => sendResult(res, await services.system.stats()));
+  app.use('/analytics', analyticsRouter(services.analytics));
   app.use('/mcp', mcpHttpRouter(services));
   app.post('/search', async (req, res) => {
     const body = z.object({ query: z.string().trim().min(1), limit: z.number().int().min(1).max(20).optional(), mode: z.enum(['balanced', 'exact', 'explore']).optional(), depth: z.enum(['snippet', 'context']).optional(), time: z.object({ from: z.string().optional(), to: z.string().optional(), preferRecent: z.boolean().optional() }).optional() }).parse(req.body);

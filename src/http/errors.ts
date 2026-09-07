@@ -17,6 +17,7 @@ export const errorCatalog = {
   RSS_FEED_NOT_FOUND: [404, 'RSS 订阅源不存在'],
   RSS_FEED_DISABLED: [409, 'RSS 订阅源已停用，请启用后再同步'],
   RSS_ITEM_NOT_RETRYABLE: [404, '未找到可重试的失败条目'],
+  RSS_SCHEDULER_RUNNING: [409, 'RSS 调度任务正在执行'],
   RSS_FETCH_FAILED: [502, 'RSS 订阅源抓取或解析失败，请稍后重试'],
   EMBEDDING_FAILED: [502, '向量服务暂时不可用，请稍后重试'],
   SEARCH_TIME_INVALID: [400, '时间参数格式不正确：请使用带时区的 ISO 8601 时间，且 from 必须早于 to'],

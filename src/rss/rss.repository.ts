@@ -9,6 +9,19 @@ export interface RssItem { id: string; feedId: string; guid: string; sourceKey: 
 
 /** Persistence boundary for a future RSS fetcher and worker. It intentionally performs no parsing or ES writes. */
 export class RssRepository {
+  async listItems(options: { status?: string; feedId?: string; page: number; limit: number }) {
+    const result = await postgres.query(`WITH filtered AS (
+      SELECT i.id, i.title, i.url, i.feed_id AS "feedId", f.title AS "feedTitle",
+        i.processing_status AS status, i.processed_at AS "processedAt", i.updated_at AS "updatedAt",
+        i.document_id AS "documentId", i.error_message AS "storedError"
+      FROM rss_items i JOIN rss_feeds f ON f.id=i.feed_id
+      WHERE ($1::text IS NULL OR i.processing_status=$1) AND ($2::uuid IS NULL OR i.feed_id=$2)
+    ) SELECT (SELECT count(*)::float8 FROM filtered) AS total,
+      coalesce((SELECT jsonb_agg(r ORDER BY r."updatedAt" DESC, r.id DESC) FROM (
+        SELECT * FROM filtered ORDER BY "updatedAt" DESC, id DESC LIMIT $3 OFFSET $4
+      ) r), '[]'::jsonb) AS items`, [options.status ?? null, options.feedId ?? null, options.limit, (options.page - 1) * options.limit]);
+    return { ...result.rows[0], page: options.page, limit: options.limit };
+  }
   async upsertFeed(url: string, title?: string): Promise<string> {
     const id = randomUUID();
     const result = await postgres.query<{ id: string }>(

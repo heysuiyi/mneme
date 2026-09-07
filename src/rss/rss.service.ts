@@ -1,4 +1,4 @@
-import { AppError } from '../http/errors.js';
+import { AppError, errorCatalog } from '../http/errors.js';
 import Parser from 'rss-parser';
 import { IngestService, normalizedUrl, sha256 } from '../ingest/ingest.service.js';
 import { RssRepository, type RssContentKind, type RssItem } from './rss.repository.js';
@@ -15,6 +15,18 @@ export class RssService {
   async addFeed(url: string, title?: string): Promise<string> { return this.repository.upsertFeed(normalizedUrl(url), title); }
   recoverProcessing() { return this.repository.recoverProcessing(); }
   listFeeds() { return this.repository.listFeeds(); }
+  async listItems(options: { status?: string; feedId?: string; page: number; limit: number }) {
+    const result = await this.repository.listItems(options);
+    return { ...result, items: result.items.map(({ storedError, ...item }: { storedError: string | null; status: string }) => {
+      let errorMessage: string | null = null;
+      if (item.status === 'failed') {
+        const known = Object.values(errorCatalog).find(([, message]) => message === storedError);
+        errorMessage = known?.[1] ?? (storedError === 'RSS item has no usable content or article URL'
+          ? '条目缺少可用正文和文章地址' : '条目处理失败，请通过条目标识查询服务日志');
+      }
+      return { ...item, errorMessage };
+    }) };
+  }
   deleteFeed(id: string) { return this.repository.deleteFeed(id); }
   setFeedEnabled(id: string, enabled: boolean) { return this.repository.setFeedEnabled(id, enabled); }
   retryItem(id: string) { return this.repository.resetFailed(id); }
