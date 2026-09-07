@@ -28,15 +28,15 @@ export class AnalyticsService implements RunRecorder {
 
   async trend(days: number) {
     const result = await postgres.query(`WITH days AS (
-      SELECT generate_series((NOW() AT TIME ZONE 'UTC')::date - ($1::int - 1),
-        (NOW() AT TIME ZONE 'UTC')::date, interval '1 day')::date AS day
+      SELECT (NOW() AT TIME ZONE 'UTC')::date - offset_days AS day
+      FROM generate_series($1::int - 1, 0, -1) AS offsets(offset_days)
     ), versions AS (
-      SELECT (ingested_at AT TIME ZONE 'UTC')::date day, count(*)::float8 n
-      FROM documents WHERE ingested_at >= ((NOW() AT TIME ZONE 'UTC')::date - ($1::int - 1)) AT TIME ZONE 'UTC'
+      SELECT (ingested_at AT TIME ZONE 'UTC')::date AS day, count(*)::float8 AS n
+      FROM documents WHERE ingested_at >= (((NOW() AT TIME ZONE 'UTC')::date - ($1::int - 1))::timestamp AT TIME ZONE 'UTC')
       GROUP BY 1
     ), items AS (
-      SELECT (created_at AT TIME ZONE 'UTC')::date day, count(*)::float8 n
-      FROM rss_items WHERE created_at >= ((NOW() AT TIME ZONE 'UTC')::date - ($1::int - 1)) AT TIME ZONE 'UTC'
+      SELECT (created_at AT TIME ZONE 'UTC')::date AS day, count(*)::float8 AS n
+      FROM rss_items WHERE created_at >= (((NOW() AT TIME ZONE 'UTC')::date - ($1::int - 1))::timestamp AT TIME ZONE 'UTC')
       GROUP BY 1
     ) SELECT to_char(days.day, 'YYYY-MM-DD') AS date,
       coalesce(versions.n, 0) AS "publishedVersions", coalesce(items.n, 0) AS "newRssItems"
