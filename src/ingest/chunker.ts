@@ -13,16 +13,25 @@ export function chunkText(text: string, size = DEFAULT_SIZE, overlap = DEFAULT_O
     const part = section.trim();
     if (!part) continue;
     if (part.length > size) {
-      flush();
-      for (let start = 0; start < part.length; start += size - overlap) {
+      let start = 0;
+      if (current) {
+        const capacity = size - current.length - 2;
+        if (capacity > 0) {
+          current = `${current}\n\n${part.slice(0, capacity)}`;
+          start = Math.max(0, capacity - overlap);
+        }
+        flush();
+      }
+      for (; start < part.length; start += size - overlap) {
         chunks.push(part.slice(start, start + size).trim());
       }
     } else if (!current || current.length + part.length + 2 <= size) {
       current = current ? `${current}\n\n${part}` : part;
     } else {
-      const tail = current.slice(Math.max(0, current.length - overlap));
+      const availableOverlap = Math.max(0, Math.min(overlap, size - part.length - 2));
+      const tail = current.slice(Math.max(0, current.length - availableOverlap));
       flush();
-      current = `${tail}\n\n${part}`;
+      current = tail ? `${tail}\n\n${part}` : part;
     }
   }
   flush();

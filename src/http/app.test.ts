@@ -217,14 +217,15 @@ describe('REST Result contract', () => {
   it('wraps URL ingestion and classifies upstream failures without exposing source details', async () => {
     const localFetch = globalThis.fetch;
     let upstreamStatus = 200;
+    const article = '可验证的完整文章正文。'.repeat(40);
     vi.stubGlobal('fetch', (input: string | URL | Request, init?: RequestInit) => {
       if (String(input).startsWith(base)) return localFetch(input, init);
-      return Promise.resolve(new Response('<html><body><article>正文</article></body></html>', { status: upstreamStatus }));
+      return Promise.resolve(new Response(`<html><body><article>${article}</article></body></html>`, { status: upstreamStatus }));
     });
     const success = await request('/ingest/url', 'POST', { url: 'https://example.com/article#section' });
     expect(success.response.status).toBe(201);
     expect(success.result.code).toBe('SUCCESS');
-    expect(services.ingest.ingest).toHaveBeenCalledWith(expect.objectContaining({ url: 'https://example.com/article', content: '正文' }));
+    expect(services.ingest.ingest).toHaveBeenCalledWith(expect.objectContaining({ url: 'https://example.com/article', content: article }));
     upstreamStatus = 403;
     const failed = await request('/ingest/url', 'POST', { url: 'https://example.com/article?token=secret' });
     expect(failed.response.status).toBe(502);

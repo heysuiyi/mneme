@@ -20,11 +20,12 @@ function fixture(next: RssItem) {
 
 describe('RSS content selection', () => {
   it('fetches the article when an otherwise long RSS snippet is the only content', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('<html><title>Article</title><article>Full article body with substantially more context.</article></html>')));
+    const article = 'Full article body with substantially more context. '.repeat(10).trim();
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(`<html><title>Article</title><article>${article}</article></html>`)));
     const { service, ingest, finishItem } = fixture(item());
 
     await expect(service.processPending()).resolves.toMatchObject({ indexedFulltext: 1, indexedRss: 0 });
-    expect(ingest.ingest).toHaveBeenCalledWith(expect.objectContaining({ content: 'Full article body with substantially more context.' }));
+    expect(ingest.ingest).toHaveBeenCalledWith(expect.objectContaining({ content: article }));
     expect(finishItem).toHaveBeenCalledWith('item', 'hash', 'indexed_fulltext', 'document', undefined);
   });
 

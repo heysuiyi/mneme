@@ -18,4 +18,11 @@ describe('ingest primitives', () => {
     expect(chunks.map((chunk) => chunk.index)).toEqual([0, 1, 2]);
     expect(chunks.every((chunk) => chunk.content.length <= 1000)).toBe(true);
   });
+
+  it('keeps a short heading with following content and enforces the size after overlap', () => {
+    const chunks = chunkText(`# Short heading\n\n${'a'.repeat(1400)}\n\n${'b'.repeat(950)}`, 1000, 120);
+    expect(chunks[0].content).toContain('# Short heading');
+    expect(chunks[0].content).toContain('a');
+    expect(chunks.every((chunk) => chunk.content.length <= 1000)).toBe(true);
+  });
 });
