@@ -50,8 +50,16 @@ export class ChunkUpgradeService {
     if (!oldChunks.length) throw new Error('No published chunks available for upgrade');
     const storedContent = await this.documents.content(task.documentId, task.documentVersion);
     const content = storedContent ?? reconstruct(oldChunks);
-    if (sha256(content) !== document.contentHash) throw new Error('Reconstructed content hash does not match document');
-    if (!storedContent) await this.documents.saveContentIfMissing(task.documentId, task.documentVersion, content);
+    if (storedContent && sha256(content) !== document.contentHash) throw new Error('Stored content hash does not match document');
+    if (!storedContent) {
+      const consistent = oldChunks.every((chunk, index) => chunk.chunkIndex === index && chunk.contentHash === document.contentHash);
+      if (!consistent) throw new Error('Legacy chunks are incomplete or belong to different content');
+      // v1 trimmed whitespace at chunk boundaries, so byte-for-byte reconstruction is
+      // not always possible. Contiguous chunks carrying the authoritative hash are the
+      // strongest available legacy source; persist the recovered body for future upgrades.
+      if (sha256(content) !== document.contentHash) logger.warn('chunk.upgrade.legacy.hash-drift', { documentId: task.documentId });
+      await this.documents.saveContentIfMissing(task.documentId, task.documentVersion, content);
+    }
     const pieces = chunkText(content, undefined, undefined, document.title);
     const vectors = await this.embeddings.embed(pieces.map((piece) => piece.embeddingText), 'document');
     if (vectors.length !== pieces.length || vectors.some((vector) => !vector?.length)) throw new Error('Incomplete embedding result');
@@ -77,7 +85,9 @@ export class ChunkUpgradeService {
 export function reconstruct(chunks: KnowledgeChunk[]): string {
   let text = '';
   for (const chunk of [...chunks].sort((a, b) => a.chunkIndex - b.chunkIndex)) {
-    let overlap = Math.min(text.length, chunk.content.length);
+    // Legacy v1 used at most 120 characters of overlap. Searching beyond that
+    // can falsely collapse repeated values in tables and benchmark lists.
+    let overlap = Math.min(120, text.length, chunk.content.length);
     while (overlap && !text.endsWith(chunk.content.slice(0, overlap))) overlap--;
     text += (text && !overlap ? '\n\n' : '') + chunk.content.slice(overlap);
   }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AppError } from '../../http/errors.js';
-import { parseHtml } from './url.parser.js';
+import { htmlToStructuredText, parseHtml } from './url.parser.js';
 
 describe('URL article extraction', () => {
   it('uses the Hugging Face article body without page chrome or recommendations', () => {
@@ -25,5 +25,12 @@ describe('URL article extraction', () => {
 
   it('rejects title-only extraction instead of indexing it', () => {
     expect(() => parseHtml('<main><h1>Only a title</h1></main>', 'https://example.com/post')).toThrow(AppError);
+  });
+
+  it('preserves table headers and row relationships as Markdown', () => {
+    const content = htmlToStructuredText('<table><tr><th>Model</th><th>Score</th></tr><tr><td>Inkling</td><td>88%</td></tr></table>');
+    expect(content).toContain('| Model | Score |');
+    expect(content).toContain('| --- | --- |');
+    expect(content).toContain('| Inkling | 88% |');
   });
 });

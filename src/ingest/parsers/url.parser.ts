@@ -66,6 +66,16 @@ export function htmlToStructuredText(html: string): string {
   const $ = cheerio.load(`<main>${html}</main>`);
   const root = $('main').first();
   root.find(REMOVE).remove();
+  root.find('table').each((_, table) => {
+    const rows = $(table).find('tr').toArray().map((row) => $(row).find('th,td').toArray()
+      .map((cell) => $(cell).text().replace(/\s+/g, ' ').trim().replaceAll('|', '\\|'))).filter((row) => row.some(Boolean));
+    if (!rows.length) { $(table).remove(); return; }
+    const width = Math.max(...rows.map((row) => row.length));
+    const padded = rows.map((row) => [...row, ...Array<string>(width - row.length).fill('')]);
+    const markdown = [padded[0], Array<string>(width).fill('---'), ...padded.slice(1)]
+      .map((row) => `| ${row.join(' | ')} |`).join('\n');
+    $(table).replaceWith(`\n\n${markdown}\n\n`);
+  });
   root.find('pre').each((_, element) => { const text = $(element).text().trim(); $(element).replaceWith(`\n\n\`\`\`\n${text}\n\`\`\`\n\n`); });
   root.find('h1,h2,h3,h4,h5,h6').each((_, element) => {
     const level = Number(element.tagName.slice(1));

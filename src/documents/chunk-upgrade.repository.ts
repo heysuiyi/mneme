@@ -24,6 +24,7 @@ export class ChunkUpgradeRepository {
     [task.documentId, task.documentVersion, task.targetChunkingVersion, status, error ?? null]);
   }
   async recover(): Promise<void> {
-    await postgres.query("UPDATE document_chunk_upgrades SET status='pending', updated_at=NOW() WHERE status='processing'");
+    await postgres.query(`UPDATE document_chunk_upgrades SET status='pending', error_message=NULL, updated_at=NOW()
+      WHERE status='processing' OR (status='failed' AND attempts < 3)`);
   }
 }

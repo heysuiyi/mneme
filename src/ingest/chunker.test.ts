@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chunkText } from './chunker.js';
+import { chunkText, isFlattenedNumericData } from './chunker.js';
 import { normalize, normalizedUrl, sha256 } from './ingest.service.js';
 
 describe('ingest primitives', () => {
@@ -34,6 +34,19 @@ describe('ingest primitives', () => {
     expect(chunks[1].headingPath).toEqual(['What is watermarking?']);
     expect(chunks.slice(1).every((chunk) => chunk.embeddingText.startsWith('AI Watermarking 101\nWhat is watermarking?'))).toBe(true);
     expect(chunks.slice(1, -1).every((chunk) => /[.!?。！？；]$/.test(chunk.content))).toBe(true);
+  });
+
+  it('repeats table headers when a structured table spans chunks', () => {
+    const rows = Array.from({ length: 30 }, (_, index) => `| model-${index} | ${index}% |`).join('\n');
+    const chunks = chunkText(`## Benchmarks\n\n| Model | Score |\n| --- | --- |\n${rows}`, 180, 20);
+    expect(chunks.length).toBeGreaterThan(1);
+    expect(chunks.every((chunk) => chunk.content.includes('| Model | Score |'))).toBe(true);
+    expect(chunks.every((chunk) => chunk.headingPath[0] === 'Benchmarks')).toBe(true);
+  });
+
+  it('identifies flattened numeric data but keeps structured tables', () => {
+    expect(isFlattenedNumericData(Array.from({ length: 20 }, (_, index) => `${index}%`).join('\n'))).toBe(true);
+    expect(isFlattenedNumericData('| Model | Score |\n| --- | --- |\n| A | 80% |')).toBe(false);
   });
 
   it('does not emit a trailing fragment already contained in the previous overlap', () => {

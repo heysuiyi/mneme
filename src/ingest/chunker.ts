@@ -45,16 +45,46 @@ export function chunkText(text: string, size = DEFAULT_SIZE, overlap = DEFAULT_O
     pendingHeadings = [];
     if (prefix.length + 2 >= size) { addUnits(splitSemanticUnits(prefix, size, overlap), path); prefix = ''; }
     const available = prefix ? Math.max(1, size - prefix.length - 2) : size;
-    const units = splitSemanticUnits(block, size, overlap, available);
+    const units = /^\|.+\|$/m.test(block)
+      ? splitMarkdownTable(block, size, available)
+      : splitSemanticUnits(block, size, overlap, available);
     if (prefix && units.length) units[0] = `${prefix}\n\n${units[0]}`;
     addUnits(units, path);
   }
   if (pendingHeadings.length) addUnits([pendingHeadings.join('\n\n')], headings.filter(Boolean));
   flush();
-  return chunks.map(({ content, headingPath }, index) => {
+  const useful = chunks.filter(({ content }) => !isFlattenedNumericData(content));
+  return (useful.length ? useful : chunks).map(({ content, headingPath }, index) => {
     const context = [documentTitle, ...headingPath].filter(Boolean).join('\n');
     return { index, content, headingPath, embeddingText: context ? `${context}\n\n${content}` : content };
   });
+}
+
+function splitMarkdownTable(table: string, size: number, firstSize: number): string[] {
+  const lines = table.split('\n').map((line) => line.trim()).filter(Boolean);
+  if (lines.length < 3) return splitSemanticUnits(table, size, 0, firstSize);
+  const header = lines.slice(0, 2).join('\n');
+  const chunks: string[] = [];
+  let current = header;
+  let limit = firstSize;
+  for (const row of lines.slice(2)) {
+    if (current.length + row.length + 1 <= limit) current += `\n${row}`;
+    else {
+      if (current !== header) chunks.push(current);
+      current = `${header}\n${row}`;
+      limit = size;
+    }
+  }
+  if (current !== header) chunks.push(current);
+  return chunks.length ? chunks : [header];
+}
+
+export function isFlattenedNumericData(content: string): boolean {
+  if (/^\|.+\|$/m.test(content)) return false;
+  const lines = content.split('\n').map((line) => line.trim()).filter(Boolean);
+  if (lines.length < 12) return false;
+  const numeric = lines.filter((line) => /^(?:[\d.,%+−–—-]+|n\/?a)$/i.test(line)).length;
+  return numeric / lines.length >= .6;
 }
 
 function splitSemanticUnits(text: string, size: number, overlap: number, firstSize = size): string[] {
