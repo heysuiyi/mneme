@@ -21,3 +21,11 @@ services:
       options:
         max-size: "10m"
         max-file: "5"
+    networks:
+      - default
+      - dify_ssrf
+
+networks:
+  dify_ssrf:
+    external: true
+    name: docker_ssrf_proxy_network
