@@ -10,13 +10,17 @@ import { AnalyticsService } from './analytics/analytics.service.js';
 import { RssScheduler } from './rss/rss.scheduler.js';
 import { SchedulerRepository } from './rss/scheduler.repository.js';
 import { SystemService } from './system/system.service.js';
+import { DocumentsRepository } from './documents/documents.repository.js';
+import { ChunkUpgradeService } from './documents/chunk-upgrade.service.js';
 
 export function createServices() {
   const elasticsearch = new ElasticsearchService();
   const embeddings = config.embeddingProvider === 'dashscope'
     ? new DashScopeEmbeddingProvider()
     : new OpenAICompatibleEmbeddingProvider();
-  const ingest = new IngestService(embeddings, elasticsearch);
+  const documentRepository = new DocumentsRepository();
+  const ingest = new IngestService(embeddings, elasticsearch, documentRepository);
+  const chunkUpgrades = new ChunkUpgradeService(embeddings, elasticsearch, documentRepository);
   const rss = new RssService(new RssRepository(), ingest);
   const analytics = new AnalyticsService();
   const scheduler = new RssScheduler(rss, analytics, new SchedulerRepository());
@@ -27,8 +31,9 @@ export function createServices() {
     system: new SystemService(elasticsearch),
     elasticsearch,
     ingest,
-    search: new SearchService(embeddings, elasticsearch),
-    documents: new DocumentsService(elasticsearch),
+    search: new SearchService(embeddings, elasticsearch, documentRepository, chunkUpgrades),
+    documents: new DocumentsService(elasticsearch, documentRepository),
+    chunkUpgrades,
     rss,
   };
 }

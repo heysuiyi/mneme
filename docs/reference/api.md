@@ -192,10 +192,13 @@ Invoke-RestMethod http://localhost:3000/ingest/file -Method Post -Form @{ file =
     "results": [
       {
         "title": "LangGraph Notes",
+        "headingPath": ["State management", "Reducers"],
         "content": "与查询最相关的文本分块。",
         "source": "manual",
         "url": "https://example.com/article",
         "documentId": "21f26c3d-5d4e-4d55-a913-4ce3ccf48af5",
+        "version": 1,
+        "chunkingVersion": 2,
         "score": 0.87
       }
     ]

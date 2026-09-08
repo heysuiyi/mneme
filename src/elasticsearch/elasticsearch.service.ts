@@ -22,9 +22,9 @@ export class ElasticsearchService {
   async ensureIndex(): Promise<void> {
     const mappings = {
       properties: {
-        legacyMigration: { type: 'boolean' }, id: { type: 'keyword' }, documentId: { type: 'keyword' }, version: { type: 'integer' }, chunkIndex: { type: 'integer' },
+        legacyMigration: { type: 'boolean' }, id: { type: 'keyword' }, documentId: { type: 'keyword' }, version: { type: 'integer' }, chunkingVersion: { type: 'integer' }, chunkIndex: { type: 'integer' },
         sourceType: { type: 'keyword' }, source: { type: 'keyword' }, title: { type: 'text' }, url: { type: 'keyword' },
-        content: { type: 'text' }, contentHash: { type: 'keyword' }, createdAt: { type: 'date' }, ingestedAt: { type: 'date' }, publishedAt: { type: 'date' }, updatedAt: { type: 'date' },
+        content: { type: 'text' }, headingPath: { type: 'keyword' }, contentHash: { type: 'keyword' }, createdAt: { type: 'date' }, ingestedAt: { type: 'date' }, publishedAt: { type: 'date' }, updatedAt: { type: 'date' },
         vector: { type: 'dense_vector', dims: config.embeddingDimensions, index: true, similarity: 'cosine' },
       },
     } as const;
@@ -56,15 +56,17 @@ export class ElasticsearchService {
     return Number(result.deleted ?? 0);
   }
 
-  async getDocument(documentId: string, version?: number): Promise<KnowledgeChunk[]> {
-    const filter = version === undefined ? [{ term: { documentId } }] : [{ term: { documentId } }, { term: { version } }];
-    const result = await this.client.search<KnowledgeChunk>({ index: config.index, size: 10000, query: { bool: { filter } }, sort: [{ chunkIndex: 'asc' }] });
+  async getDocument(documentId: string, version?: number, chunkingVersion?: number): Promise<KnowledgeChunk[]> {
+    const filter: object[] = version === undefined ? [{ term: { documentId } }] : [{ term: { documentId } }, { term: { version } }];
+    const query = chunkingVersion === undefined ? { bool: { filter } } : chunkingVersionFilter(filter, chunkingVersion);
+    const result = await this.client.search<KnowledgeChunk>({ index: config.index, size: 10000, query, sort: [{ chunkIndex: 'asc' }] });
     return result.hits.hits.flatMap((hit) => hit._source ? [hit._source] : []);
   }
 
-  async getWindow(documentId: string, version: number, from: number, to: number): Promise<KnowledgeChunk[]> {
+  async getWindow(documentId: string, version: number, from: number, to: number, chunkingVersion?: number): Promise<KnowledgeChunk[]> {
+    const filter: object[] = [{ term: { documentId } }, { term: { version } }, { range: { chunkIndex: { gte: from, lte: to } } }];
     const result = await this.client.search<KnowledgeChunk>({ index: config.index, size: to - from + 1,
-      query: { bool: { filter: [{ term: { documentId } }, { term: { version } }, { range: { chunkIndex: { gte: from, lte: to } } }] } },
+      query: chunkingVersion === undefined ? { bool: { filter } } : chunkingVersionFilter(filter, chunkingVersion),
       sort: [{ chunkIndex: 'asc' }], _source: { excludes: ['vector'] },
     });
     return result.hits.hits.flatMap((hit) => hit._source ? [hit._source] : []);
@@ -75,6 +77,13 @@ export class ElasticsearchService {
       query: { bool: { filter: [{ term: { documentId } }, { term: { version } }] } },
     });
     if (result.failures?.length) throw new Error('Could not clean unpublished chunks');
+  }
+
+  async deleteChunkingVersion(documentId: string, version: number, chunkingVersion: number): Promise<void> {
+    const result = await this.client.deleteByQuery({ index: config.index, refresh: true,
+      query: chunkingVersionFilter([{ term: { documentId } }, { term: { version } }], chunkingVersion),
+    });
+    if (result.failures?.length) throw new Error('Could not delete old document chunks');
   }
 
   async updateMetadata(row: DocumentVersion): Promise<void> {
@@ -106,4 +115,11 @@ export class ElasticsearchService {
     ]) });
     if (result.errors) throw new Error('Legacy chunk backfill failed');
   }
+}
+
+function chunkingVersionFilter(filter: object[], chunkingVersion: number) {
+  const selected = chunkingVersion === 1
+    ? { bool: { should: [{ term: { chunkingVersion: 1 } }, { bool: { must_not: [{ exists: { field: 'chunkingVersion' } }] } }], minimum_should_match: 1 } }
+    : { term: { chunkingVersion } };
+  return { bool: { filter: [...filter, selected] } };
 }

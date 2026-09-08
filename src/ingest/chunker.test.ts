@@ -23,7 +23,17 @@ describe('ingest primitives', () => {
     const chunks = chunkText(`# Short heading\n\n${'a'.repeat(1400)}\n\n${'b'.repeat(950)}`, 1000, 120);
     expect(chunks[0].content).toContain('# Short heading');
     expect(chunks[0].content).toContain('a');
+    expect(chunks[0].headingPath).toEqual(['Short heading']);
     expect(chunks.every((chunk) => chunk.content.length <= 1000)).toBe(true);
+  });
+
+  it('keeps a new heading with its following section and carries the heading path to later chunks', () => {
+    const chunks = chunkText(`Intro.\n\n## What is watermarking?\n\n${'Sentence content. '.repeat(100)}`, 300, 40, 'AI Watermarking 101');
+    expect(chunks[0].content).toBe('Intro.');
+    expect(chunks[1].content).toContain('## What is watermarking?');
+    expect(chunks[1].headingPath).toEqual(['What is watermarking?']);
+    expect(chunks.slice(1).every((chunk) => chunk.embeddingText.startsWith('AI Watermarking 101\nWhat is watermarking?'))).toBe(true);
+    expect(chunks.slice(1, -1).every((chunk) => /[.!?。！？；]$/.test(chunk.content))).toBe(true);
   });
 
   it('does not emit a trailing fragment already contained in the previous overlap', () => {

@@ -1,7 +1,7 @@
 import { withDocumentLock } from '../documents/document-lock.js';
 import { AppError } from '../http/errors.js';
 import { createHash, randomUUID } from 'node:crypto';
-import { chunkText } from './chunker.js';
+import { chunkText, CURRENT_CHUNKING_VERSION } from './chunker.js';
 import type { EmbeddingProvider } from '../embedding/embedding.service.js';
 import { ElasticsearchService } from '../elasticsearch/elasticsearch.service.js';
 import { DocumentsRepository } from '../documents/documents.repository.js';
@@ -48,21 +48,21 @@ export class IngestService {
           }
           return { documentId, status: 'duplicate', chunks: 0 };
         }
-        const pieces = chunkText(content);
-        const vectors = await this.embeddings.embed(pieces.map((piece) => piece.content), 'document');
+        const pieces = chunkText(content, undefined, undefined, metadata.title);
+        const vectors = await this.embeddings.embed(pieces.map((piece) => piece.embeddingText), 'document');
         if (vectors.length !== pieces.length || vectors.some((v) => !v?.length)) throw new AppError('EMBEDDING_FAILED');
         const ingestedAt = new Date().toISOString();
         const version = (previous?.version ?? 0) + 1;
         // Remove only unpublished leftovers of this version before retrying with new content.
         await this.elasticsearch.deleteVersion(documentId, version);
         const chunks: KnowledgeChunk[] = pieces.map((piece, index) => ({
-          id: `${documentId}:${version}:${piece.index}`, documentId, version, chunkIndex: piece.index,
+          id: `${documentId}:${version}:${CURRENT_CHUNKING_VERSION}:${piece.index}`, documentId, version, chunkingVersion: CURRENT_CHUNKING_VERSION, chunkIndex: piece.index,
           sourceType: input.sourceType, source: input.source, title: metadata.title, url: metadata.canonicalUrl,
-          content: piece.content, contentHash, createdAt: ingestedAt, ingestedAt,
+          content: piece.content, headingPath: piece.headingPath, contentHash, createdAt: ingestedAt, ingestedAt,
           publishedAt: metadata.publishedAt, updatedAt: metadata.updatedAt, vector: vectors[index],
         }));
         await this.elasticsearch.indexChunks(chunks);
-        await this.documents.publish({ documentId, version, sourceType: input.sourceType, sourceKey, ...metadata, ingestedAt, contentHash });
+        await this.documents.publish({ documentId, version, sourceType: input.sourceType, sourceKey, ...metadata, ingestedAt, contentHash, activeChunkingVersion: CURRENT_CHUNKING_VERSION, normalizedContent: content });
         return { documentId, status: 'indexed', chunks: chunks.length };
       });
     });

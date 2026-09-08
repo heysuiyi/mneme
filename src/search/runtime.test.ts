@@ -14,7 +14,8 @@ function fixture(lexical: KnowledgeChunk[], semantic: KnowledgeChunk[] = lexical
     getWindow: vi.fn(async (_id: string, _version: number, _from: number, _to: number) => [] as KnowledgeChunk[]),
   };
   const repo = { currents: vi.fn(async (ids: string[]) => [...new Map([...lexical, ...semantic].map((c) => [c.documentId, c])).values()].filter((c) => ids.includes(c.documentId)).map((c) => ({ documentId: c.documentId, version: c.version, publishedAt: c.publishedAt, ingestedAt: c.ingestedAt }))) };
-  return { es, repo, embeddings, search: new SearchService(embeddings, es as unknown as ElasticsearchService, repo as unknown as DocumentsRepository) };
+  const upgrades = { request: vi.fn() };
+  return { es, repo, embeddings, upgrades, search: new SearchService(embeddings, es as unknown as ElasticsearchService, repo as unknown as DocumentsRepository, upgrades) };
 }
 afterEach(() => configureLogging({ level: 'info' }));
 
@@ -51,8 +52,9 @@ describe('retrieval regressions', () => {
     f.es.getWindow.mockResolvedValue([{ ...hit, content: 'head middle' }, hit, { ...hit, content: 'tail end' }]);
     const result = await f.search.search('middle', 1, { depth: 'context' });
     expect(result[0].content).toBe('head middle tail end');
-    expect(f.es.getWindow).toHaveBeenCalledWith('a', 1, 0, 2);
+    expect(f.es.getWindow).toHaveBeenCalledWith('a', 1, 0, 2, 1);
     expect(result[0]).not.toHaveProperty('vector');
+    expect(f.upgrades.request).toHaveBeenCalledWith('a', 1, 1);
   });
 
   it('enforces time boundaries including unknown dates, with identical ES filters', async () => {

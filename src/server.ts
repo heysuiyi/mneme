@@ -16,6 +16,7 @@ async function main(): Promise<void> {
   await services.rss.recoverProcessing();
   await services.analytics.recoverRuns();
   await services.scheduler.initialize();
+  await services.chunkUpgrades.start();
   await new Promise<void>((resolve, reject) => {
     app.listen(config.port, () => { logger.info('app.started', { port: config.port }); resolve(); }).once('error', reject);
   });

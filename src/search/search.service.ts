@@ -6,6 +6,7 @@ import { DocumentsRepository } from '../documents/documents.repository.js';
 import { AppError } from '../http/errors.js';
 import { z } from 'zod';
 import { createLogger } from '../logging/logger.js';
+import type { ChunkUpgradeService } from '../documents/chunk-upgrade.service.js';
 
 interface Scored { source: KnowledgeChunk; score: number; }
 const normalise = (items: Scored[]) => {
@@ -21,7 +22,8 @@ export function uniqueDocuments(results: SearchResult[], limit: number): SearchR
 }
 const logger = createLogger('retrieval');
 export class SearchService {
-  constructor(private readonly embeddings: EmbeddingProvider, private readonly elasticsearch: ElasticsearchService, private readonly documents = new DocumentsRepository()) {}
+  constructor(private readonly embeddings: EmbeddingProvider, private readonly elasticsearch: ElasticsearchService,
+    private readonly documents = new DocumentsRepository(), private readonly upgrades?: Pick<ChunkUpgradeService, 'request'>) {}
 
   async search(query: string, limit = 5, options: SearchOptions = {}): Promise<SearchResult[]> {
     const started = performance.now();
@@ -57,7 +59,7 @@ export class SearchService {
       const current = new Map((await this.documents.currents([...new Set([...unique.values()].map((c) => c.documentId))])).map((doc) => [doc.documentId, doc]));
       eligible = [...unique.values()].filter((chunk) => {
         const doc = current.get(chunk.documentId);
-        if (!doc || doc.version !== chunk.version) return false;
+        if (!doc || doc.version !== chunk.version || (doc.activeChunkingVersion ?? 1) !== (chunk.chunkingVersion ?? 1)) return false;
         // Metadata may be mid-update in ES; authoritative dates still enforce hard bounds.
         const published = doc.publishedAt ? Date.parse(doc.publishedAt) : NaN;
         if ((time.from || time.to) && (!Number.isFinite(published) || (time.from && published < Date.parse(time.from)) || (time.to && published >= Date.parse(time.to)))) return false;
@@ -84,15 +86,19 @@ export class SearchService {
     let budget = 24000;
     for (const { source, score } of selected) {
       if (!budget) break;
-      const chunks = depth === 'context' ? await this.elasticsearch.getWindow(source.documentId, source.version, Math.max(0, source.chunkIndex - 1), source.chunkIndex + 1) : [source];
+      const chunkingVersion = source.chunkingVersion ?? 1;
+      this.upgrades?.request(source.documentId, source.version, chunkingVersion);
+      const chunks = depth === 'context' ? await this.elasticsearch.getWindow(source.documentId, source.version, Math.max(0, source.chunkIndex - 1), source.chunkIndex + 1, chunkingVersion) : [source];
       const text = joinWindows(chunks.length ? chunks : [source]);
       const content = text.slice(0, Math.min(4000, budget));
       budget -= content.length;
-      results.push({ documentId: source.documentId, version: source.version, title: source.title, source: source.source, url: source.url,
+      results.push({ documentId: source.documentId, version: source.version, chunkingVersion, title: source.title, headingPath: source.headingPath, source: source.source, url: source.url,
         publishedAt: source.publishedAt ?? null, updatedAt: source.updatedAt ?? null, ingestedAt: source.ingestedAt,
         content, score, truncated: content.length < text.length });
     }
     const finalVersions = new Map((await this.documents.currents(results.map((r) => r.documentId))).map((d) => [d.documentId, d.version]));
+    // A concurrent chunking upgrade does not invalidate already-read content; only a
+    // document content-version change or deletion must hide this response.
     const visible = results.filter((r) => finalVersions.get(r.documentId) === r.version);
     if (visible.length && results.length < selected.length) visible[visible.length - 1].truncated = true;
     logger.info('retrieval.completed', { mode, depth, durationMs: Math.round(performance.now() - started), candidateCount: candidates.length, returnedCount: visible.length });

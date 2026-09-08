@@ -32,13 +32,20 @@ interface Document {
   ingestedAt: string;
   contentHash: string;
   version: number;
+  activeChunkingVersion: number;
   current: boolean;
 }
 ```
 
-Document 每个版本一条记录。实现时只增加一张 `documents` 表，复用现有 RSS 表与 ES chunks；不拆来源绑定、内容 blob、修订可见性等实体。`(documentId, version)` 唯一，每个 documentId 最多一个 current=true。正文与向量继续保存在 ES，chunks 增加 documentId/version 和上述检索元数据，ID 为 `${documentId}:${version}:${chunkIndex}`。
+Document 每个内容版本一条记录，`(documentId, version)` 唯一，每个 documentId 最多一个 current=true。规范化全文保存在 PG，ES 保存可重建的检索投影。chunks 增加 `documentId/version/chunkingVersion/headingPath`，ID 为 `${documentId}:${version}:${chunkingVersion}:${chunkIndex}`。
 
 PG 中的 current/version 是简单的当前版本依据，ES 是检索投影。搜索在返回前批量核对命中文档的当前 version，避免 ES 非原子的分块更新导致新旧混排；没有通过检查的旧版本不能补回结果。这里不增加历史时点查询或跨库快照承诺。
+
+### 切片版本与访问时升级
+
+切片算法版本独立于正文版本。新文档直接使用当前切片版本；旧 chunk 缺少 `chunkingVersion` 时按版本 1 处理。搜索只接受与 `activeChunkingVersion` 相符的 chunk，命中旧版本时本次仍返回已读取结果，并按 `(documentId, documentVersion, targetChunkingVersion)` 幂等提交后台升级任务。
+
+升级以整篇文档为单位：读取规范化全文；旧数据没有全文时从旧 chunks 重建并核对 `contentHash`；重新切片和 embedding；完整写入新版本 chunks；再次确认正文版本与活动切片版本未变化；最后发布新的 `activeChunkingVersion` 并清理旧 chunks。构建或校验失败时旧版本继续可用，失败任务不会被每次查询自动重复提交。
 
 ### 稳定身份规则
 
