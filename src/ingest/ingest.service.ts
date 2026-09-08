@@ -7,7 +7,7 @@ import { ElasticsearchService } from '../elasticsearch/elasticsearch.service.js'
 import { DocumentsRepository } from '../documents/documents.repository.js';
 import type { KnowledgeChunk, SourceType } from '../types.js';
 
-export interface IngestInput { sourceType: SourceType; source: string; sourceKey?: string; content: string; title?: string; url?: string; documentId?: string; publishedAt?: string; updatedAt?: string; }
+export interface IngestInput { sourceType: SourceType; source: string; sourceKey?: string; content: string; title?: string; url?: string; documentId?: string; publishedAt?: string; updatedAt?: string; force?: boolean; }
 export interface IngestResult { documentId: string; status: 'indexed' | 'duplicate'; chunks: number; }
 
 export function normalize(text: string): string { return text.replace(/\r\n?/g, '\n').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim(); }
@@ -39,7 +39,7 @@ export class IngestService {
           publishedAt: input.publishedAt ? new Date(input.publishedAt).toISOString() : previous?.publishedAt,
           updatedAt: input.updatedAt ? new Date(input.updatedAt).toISOString() : previous?.updatedAt,
         };
-        if (previous?.current && !previous.deleted && previous.contentHash === contentHash) {
+        if (!input.force && previous?.current && !previous.deleted && previous.contentHash === contentHash) {
           const changed = Object.entries(metadata).some(([key, value]) => value !== previous[key as keyof typeof previous]);
           if (changed) {
             const next = { ...previous, ...metadata };

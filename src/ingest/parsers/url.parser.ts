@@ -14,17 +14,19 @@ const REMOVE = [
 type Candidate = { title?: string; html: string; extractionMethod: ParsedUrl['extractionMethod'] };
 
 export async function parseUrl(url: string): Promise<ParsedUrl> {
-  const response = await fetch(url, {
-    redirect: 'follow',
-    headers: {
-      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/152 Safari/537.36',
-      Accept: 'text/html,application/xhtml+xml',
-      'Accept-Language': 'en-US,en;q=0.9',
-    },
-  }).catch((cause: unknown) => { throw new AppError('URL_FETCH_FAILED', { cause }); });
+  const response = await fetch(url, { redirect: 'follow', headers: requestHeaders() })
+    .catch((cause: unknown) => { throw new AppError('URL_FETCH_FAILED', { cause }); });
   if (!response.ok) throw new AppError('URL_FETCH_FAILED');
   const html = await response.text().catch((cause: unknown) => { throw new AppError('URL_FETCH_FAILED', { cause }); });
   return parseHtml(html, response.url || url);
+}
+
+export function requestHeaders(): Record<string, string> {
+  return {
+    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/152 Safari/537.36',
+    Accept: 'text/html,application/xhtml+xml',
+    'Accept-Language': 'en-US,en;q=0.9',
+  };
 }
 
 /** Extracts an article from already fetched HTML. Exported to keep parser fixtures deterministic. */
@@ -60,7 +62,7 @@ function pageTitle($: cheerio.CheerioAPI): string | undefined {
   return $('meta[property="og:title"]').attr('content')?.trim() || $('h1').first().text().trim() || $('title').first().text().trim() || undefined;
 }
 
-function htmlToStructuredText(html: string): string {
+export function htmlToStructuredText(html: string): string {
   const $ = cheerio.load(`<main>${html}</main>`);
   const root = $('main').first();
   root.find(REMOVE).remove();

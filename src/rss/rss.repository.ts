@@ -75,6 +75,13 @@ export class RssRepository {
     return result.rows[0]?.queued ?? false;
   }
 
+  async resolveItemGuid(feedId: string, guid: string, url?: string): Promise<string> {
+    if (!url) return guid;
+    const existing = await postgres.query<{ url?: string }>('SELECT url FROM rss_items WHERE feed_id=$1 AND guid=$2', [feedId, guid]);
+    const previousUrl = existing.rows[0]?.url;
+    return previousUrl && previousUrl !== url ? `${guid}#url:${url}` : guid;
+  }
+
   async claimPending(limit: number): Promise<RssItem[]> {
     const result = await postgres.query<RssItem>(
       `WITH candidates AS (

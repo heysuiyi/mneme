@@ -25,4 +25,9 @@ describe('ingest primitives', () => {
     expect(chunks[0].content).toContain('a');
     expect(chunks.every((chunk) => chunk.content.length <= 1000)).toBe(true);
   });
+
+  it('does not emit a trailing fragment already contained in the previous overlap', () => {
+    const chunks = chunkText('a'.repeat(1766), 1000, 120);
+    expect(chunks.map((chunk) => chunk.content.length)).toEqual([1000, 886]);
+  });
 });

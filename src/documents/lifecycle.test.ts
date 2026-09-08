@@ -107,4 +107,13 @@ describe('document lifecycle regressions', () => {
     const other = await f.ingest.ingest({ ...input('same'), source: 'https://other.example' });
     expect(other.documentId).not.toBe(documentId);
   });
+
+  it('can force a new version when maintenance changes chunking but not content', async () => {
+    const f = fixture();
+    const { documentId } = await f.ingest.ingest(input('same'));
+    const result = await f.ingest.ingest({ ...input('same'), force: true });
+    expect(result.status).toBe('indexed');
+    expect(f.embeddings.embed).toHaveBeenCalledTimes(2);
+    expect((await f.docs.get(documentId))[0]).toMatchObject({ version: 2, content: 'same' });
+  });
 });

@@ -11,6 +11,7 @@ describe('RSS input metadata', () => {
     const entries: NewRssItem[] = [];
     const repo = {
       getFeed: async () => ({ url: 'https://example.com/feed', enabled: true }),
+      resolveItemGuid: async (_feedId: string, guid: string) => guid,
       upsertItem: async (_id: string, item: NewRssItem) => { entries.push(item); return true; },
       updateFetchResult: async () => {},
     };

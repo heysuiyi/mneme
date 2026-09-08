@@ -1,6 +1,8 @@
 import { AppError, errorCatalog } from '../http/errors.js';
 import Parser from 'rss-parser';
+import * as cheerio from 'cheerio';
 import { IngestService, normalizedUrl, sha256 } from '../ingest/ingest.service.js';
+import { htmlToStructuredText } from '../ingest/parsers/url.parser.js';
 import { RssRepository, type RssContentKind, type RssItem } from './rss.repository.js';
 import { createLogger } from '../logging/logger.js';
 
@@ -44,10 +46,11 @@ export class RssService {
       const items = parsed.items ?? [];
       let queued = 0;
       for (const item of items) {
-        const guid = item.guid ?? item.id ?? item.link;
-        if (!guid) { logger.warn('rss.item.skipped', { feedId: id }); continue; }
+        const upstreamGuid = item.guid ?? item.id ?? item.link;
+        if (!upstreamGuid) { logger.warn('rss.item.skipped', { feedId: id }); continue; }
         const url = item.link ? normalizedUrl(item.link) : undefined;
-        const sourceKey = `rss:${id}:${item.guid ?? item.id ?? url!}`;
+        const guid = await this.repository.resolveItemGuid(id, upstreamGuid, url);
+        const sourceKey = `rss:${id}:${guid}`;
         const [rawContent, rawContentKind]: [string | undefined, RssContentKind | undefined] = item.contentEncoded
           ? [item.contentEncoded, 'encoded']
           : item.content
@@ -94,8 +97,9 @@ export class RssService {
 
   private async processItem(item: RssItem): Promise<{ status: 'indexed_rss' | 'indexed_fulltext' | 'skipped' | 'failed'; documentId?: string; error?: string }> {
     // Feed-provided full content is preferred: it is stable, avoids anti-bot blocks, and is already tied to the entry.
-    if (this.hasUsableRssContent(item.rawContent, item.rawContentKind)) {
-      const outcome = await this.ingest.ingest({ sourceType: 'rss', source: item.sourceKey, sourceKey: item.sourceKey, url: item.url, title: item.title, publishedAt: item.publishedAt, updatedAt: item.updatedAt, content: item.rawContent! });
+    const rssContent = item.rawContent ? cleanRssContent(item.rawContent) : undefined;
+    if (this.hasUsableRssContent(rssContent, item.rawContentKind)) {
+      const outcome = await this.ingest.ingest({ sourceType: 'rss', source: item.sourceKey, sourceKey: item.sourceKey, url: item.url, title: item.title, publishedAt: item.publishedAt, updatedAt: item.updatedAt, content: rssContent! });
       return outcome.status === 'duplicate'
         ? { status: 'skipped', documentId: outcome.documentId }
         : { status: 'indexed_rss', documentId: outcome.documentId };
@@ -115,6 +119,7 @@ export class RssService {
     // Snippets are descriptions, not article bodies. Undefined is a legacy row, so prefer
     // extracting its URL as well rather than preserving a possibly truncated old entry.
     if (kind === 'snippet' || kind === undefined) return false;
+    if (content && isRssMetadataOnly(content)) return false;
     // Short RSS descriptions rarely contain enough context for semantic retrieval.
     return (content?.replace(/\s+/g, ' ').trim().length ?? 0) >= 160;
   }
@@ -125,4 +130,20 @@ export class RssService {
     const canonical = normalizedUrl(url); const parsed = await parseUrl(canonical);
     return this.ingest.ingest({ sourceType: sourceKey ? 'rss' : 'url', source: sourceKey ?? canonical, sourceKey, url: canonical, title: parsed.title ?? title, publishedAt, updatedAt, content: parsed.content, documentId: sourceKey ? undefined : sha256(canonical) });
   }
+}
+
+export function isRssMetadataOnly(content: string): boolean {
+  const $ = cheerio.load(content);
+  const text = $.root().text().replace(/\s+/g, ' ').trim();
+  return text.length < 1000 && /^Article URL:.*Comments URL:.*Points:\s*\d+.*# Comments:\s*\d+$/i.test(text);
+}
+
+export function cleanRssContent(content: string): string {
+  if (!/<[a-z][\s\S]*>/i.test(content)) return content.trim();
+  const $ = cheerio.load(content);
+  $('script,style,noscript,template,form,button,input,textarea,select').remove();
+  $('p').filter((_, element) => /\bappeared first on\b/i.test($(element).text())).remove();
+  // RSS bodies are fragments, not full web pages; preserve their semantic block boundaries.
+  const html = $('body').html() || $.root().html() || '';
+  return htmlToStructuredText(html);
 }

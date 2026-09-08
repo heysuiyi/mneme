@@ -22,7 +22,7 @@ export function chunkText(text: string, size = DEFAULT_SIZE, overlap = DEFAULT_O
         }
         flush();
       }
-      for (; start < part.length; start += size - overlap) {
+      for (; start < part.length && (start === 0 || part.length - start > overlap); start += size - overlap) {
         chunks.push(part.slice(start, start + size).trim());
       }
     } else if (!current || current.length + part.length + 2 <= size) {
