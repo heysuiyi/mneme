@@ -144,7 +144,7 @@ flowchart LR
   E --> O[结果与日志]
 ```
 
-Runtime 是现有 SearchService 的演进，不是新服务或工作流平台。最初可只新增共享请求类型、策略选择及证据组装函数，不预先拆十几个模块。HTTP 与 MCP 不各自实现模式判断。
+默认 Runtime 由 `src/modules/retrieval/search.service.ts` 实现 Retriever 契约，核心统一转发 SearchRequest。HTTP 与 MCP 共用该入口，不各自实现模式判断；模块组装见 [核心模块架构](./core-modules.md)。
 
 词法和向量分支必须使用相同时间约束；向量侧使用过滤后的候选召回，不能只拿到 Top K 后才丢掉全部过期项。当前版本检查仍在返回前执行；候选不足可有限扩充，不能取消过滤补足结果。
 

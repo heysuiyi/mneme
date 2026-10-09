@@ -26,11 +26,11 @@ RSS runId ───────────────────────�
 
 | 文件 | 职责 |
 |---|---|
-| `src/logging/logger.ts` | 级别、命名模块、上下文传播、安全字段与输出接口 |
-| `src/logging/http.ts` | 请求关联、完成/中断事件、统一异常响应 |
-| `src/logging/operation.ts` | MCP 工具开始、成功与失败观测 |
-| `src/main.ts` / `src/server.ts` | 启动引导与应用初始化；捕获配置和启动失败 |
-| `src/rss/rss.scheduler.ts` | 每轮任务独立 runId、结果与失败恢复 |
+| `src/runtime/logging/logger.ts` | 级别、命名模块、上下文传播、安全字段与输出接口 |
+| `src/interfaces/http/request-logging.ts` | 请求关联、完成/中断事件、统一异常响应 |
+| `src/runtime/logging/operation.ts` | MCP 工具开始、成功与失败观测 |
+| `src/main.ts` / `src/runtime/server.ts` | 启动引导与应用初始化；捕获配置和启动失败 |
+| `src/modules/inputs/rss/rss.scheduler.ts` | 每轮任务独立 runId、结果与失败恢复 |
 | `docker/docker-compose.yml` | 容器日志轮转策略 |
 
 ## 3. 日志契约

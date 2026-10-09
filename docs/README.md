@@ -7,21 +7,15 @@
 Mneme 是一个面向 Agent 的最小知识检索闭环：将文本、URL 或 Markdown/TXT 文件写入 Elasticsearch，由 Agent 通过 MCP 搜索并取回资料。
 
 ```text
-Text / URL / Markdown
-        ↓
-     Ingest API
-        ↓
- normalize + hash
-        ↓
-      chunk
-        ↓
-    embedding
-        ↓
- Elasticsearch
-        ↓
-   hybrid search
-        ↓
-       MCP
+原始输入 → 输入阶段整理 → 统一输入
+                            ↓
+                  核心调用处理与保存模块
+                            ↓
+                      已保存的知识
+                            ↓
+                      核心调用检索模块
+                            ↓
+                        HTTP / MCP
 ```
 
 它不是通用“知识库平台”。V0.1 不包括权限、多租户、复杂工作流、PDF、网页抓取规则自研、reranker 或管理界面。
@@ -37,6 +31,8 @@ Text / URL / Markdown
 
 ### 快速入口
 
+- [核心模块架构](./architecture/core-modules.md)
+- [核心模块化重构记录](./plans/core-refactor-plan.md)
 - [V0.1 MVP 架构与契约](./architecture/mvp-architecture.md)
 - [接口文档](./reference/api.md)
 - [检索修复与部署说明](./operations/retrieval-fixes.md)
@@ -60,6 +56,8 @@ Text / URL / Markdown
 | Retrieval Runtime 核心能力 | Implemented | 文档版本/current 标记、RSS 更新重处理、时间过滤、检索模式、上下文深度及 HTTP/MCP 共用检索路径已实现；小型质量评测仍待准备 |
 
 ## 最近完成的任务
+
+核心模块化重构已落地，见 [模块边界与代码入口](./architecture/core-modules.md)。
 
 1. 接入 PostgreSQL：`rss_feeds`、`rss_items` 与可重复执行的迁移机制。
 2. 实现 RSS/Atom 的 feed 管理、条件抓取（ETag / Last-Modified）、GUID 去重和 pending worker。

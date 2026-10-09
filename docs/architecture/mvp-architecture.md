@@ -1,5 +1,7 @@
 # V0.1 MVP 架构与契约
 
+本文保留初始 MVP 设计记录。当前模块划分以 [核心模块架构](./core-modules.md) 为准，文档版本和 PG/ES 协作以 [Retrieval Runtime](./retrieval-runtime.md) 为准。
+
 > 状态：**部分 Implemented**。文本/URL/文件入库、ES 混合检索、MCP、PostgreSQL RSS 持久化、手动与进程内自动 RSS 同步已实现；评测基线仍待完成。
 
 ## 1. 目标与边界

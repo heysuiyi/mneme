@@ -7,11 +7,11 @@
     "dev": "tsx watch src/main.ts",
     "build": "tsc -p tsconfig.json",
     "start": "node dist/main.js",
-    "db:migrate": "tsx src/postgres/migrate.ts",
+    "db:migrate": "tsx src/modules/storage/postgres/migrate.ts",
     "test": "vitest run",
-    "documents:backfill": "tsx src/documents/backfill-main.ts",
-    "documents:reparse": "tsx src/documents/reparse-main.ts",
-    "documents:prune-versions": "tsx src/documents/prune-versions-main.ts"
+    "documents:backfill": "tsx src/runtime/maintenance/backfill-main.ts",
+    "documents:reparse": "tsx src/runtime/maintenance/reparse-main.ts",
+    "documents:prune-versions": "tsx src/runtime/maintenance/prune-versions-main.ts"
   },
   "dependencies": {
     "@elastic/elasticsearch": "^8.19.0",

@@ -16,11 +16,11 @@ type Result<T> =
 
 ## 分层与扩展
 
-1. `src/http/result.ts` 提供 Result 类型和 sendResult，控制器显式调用；不覆盖 Express res.json，避免误封装 MCP 或重复嵌套。
-2. `src/http/errors.ts` 定义 AppError、错误码目录和 normalizeError。业务层抛出 AppError，目录统一管理 HTTP 状态及中文文案，禁止按异常英文文本猜测类别。
+1. `src/interfaces/http/result.ts` 提供 Result 类型和 sendResult，控制器显式调用；不覆盖 Express res.json，避免误封装 MCP 或重复嵌套。
+2. `src/shared/errors.ts` 定义 AppError、稳定错误码及中文文案；`src/interfaces/http/errors.ts` 定义 HTTP 状态映射和 normalizeError。业务层抛出 AppError，不依赖 HTTP、Zod 或 Multer；禁止按异常英文文本猜测类别。
 3. 输入层校验 Zod 参数、RSS UUID、URL 协议和上传文件；Multer/JSON 解析错误在统一入口分类。参数提示使用受控中文字段名，不透传校验器原始文本或用户值。
-4. `src/http/error-handler.ts` 记录错误日志、保留关联 ID，输出 Result；未知错误统一 500。响应已发送后交回 Express 处理，不尝试二次输出 JSON。
-5. `src/http/app.ts` 组装中间件与路由；`src/server.ts` 只承担配置、外部依赖初始化及监听。这样可在不连接生产服务的情况下验证完整 REST 契约。
+4. `src/interfaces/http/error-handler.ts` 记录错误日志、保留关联 ID，输出 Result；未知错误统一 500。响应已发送后交回 Express 处理，不尝试二次输出 JSON。
+5. `src/interfaces/http/app.ts` 组装中间件与路由；`src/runtime/server.ts` 只承担配置、外部依赖初始化及监听。这样可在不连接生产服务的情况下验证完整 REST 契约。
 
 新增业务异常应先添加错误码/中文文案/状态，再在明确的业务边界抛出 AppError，最后补契约测试与目录。允许保存 cause 供内部诊断，但不在响应中序列化 cause、堆栈或原始依赖消息。
 
@@ -46,7 +46,7 @@ SDK 自身生成的协议及工具入参校验消息仍保留其默认行为，�
 
 ## 错误码目录
 
-目录以 `src/http/errors.ts` 为准。VALIDATION_ERROR 可能用首个错误字段的中文名称生成更具体的提示。
+目录以 `src/interfaces/http/errors.ts` 为准。VALIDATION_ERROR 可能用首个错误字段的中文名称生成更具体的提示。
 
 | code | HTTP | 中文提示 |
 |---|---|---|

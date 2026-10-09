@@ -1,5 +1,7 @@
 # Mneme
 
+核心流程为“统一输入 → 处理 → 保存”和“检索已保存的数据”。正文整理属于输入阶段。第一次看代码从 [源码阅读入口](./src/README.md) 开始；模块边界见 [核心模块架构](./docs/architecture/core-modules.md)。
+
 检索运行时的设计、已交付范围与剩余评测工作见 [Retrieval Runtime 架构](./docs/architecture/retrieval-runtime.md) 和 [交付计划、评测门槛](./docs/plans/retrieval-runtime-plan.md)。当前 HTTP 与 MCP 契约见 [接口文档](./docs/reference/api.md)。
 
 最小 Agent 知识检索闭环：文本、URL、Markdown/TXT → Elasticsearch → 混合检索 → MCP。
