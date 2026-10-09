@@ -2,7 +2,7 @@ import { DashScopeEmbeddingProvider, OpenAICompatibleEmbeddingProvider } from '.
 import { config } from './config.js';
 import { ElasticsearchService } from '../modules/storage/elasticsearch/elasticsearch.service.js';
 import { KnowledgeCore } from '../core/knowledge.js';
-import { DefaultProcessor } from '../modules/processing/default-processor.js';
+import { createProcessor } from '../modules/processing/create-processor.js';
 import { ChunkUpgradeRepository } from '../modules/storage/chunk-upgrade.repository.js';
 import { SearchService } from '../modules/retrieval/search.service.js';
 import { PgEsKnowledgeStore } from '../modules/storage/knowledge-store.js';
@@ -21,7 +21,7 @@ export function createServices() {
     ? new DashScopeEmbeddingProvider()
     : new OpenAICompatibleEmbeddingProvider();
   const documentRepository = new DocumentsRepository();
-  const processor = new DefaultProcessor(embeddings);
+  const processor = createProcessor(embeddings, config.chunkingStrategy, config.laya);
   const store = new PgEsKnowledgeStore(elasticsearch, documentRepository);
   const chunkUpgrades = new ChunkUpgradeService(processor, store, new ChunkUpgradeRepository());
   const retriever = new SearchService(embeddings, elasticsearch, documentRepository, chunkUpgrades);

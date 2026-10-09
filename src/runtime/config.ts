@@ -17,6 +17,15 @@ function value(name: string, fallback: string): string {
 }
 
 export const config = {
+  chunkingStrategy: value('CHUNKING_STRATEGY', 'legacy'),
+  laya: {
+    baseUrl: value('LAYA_BASE_URL', ''),
+    model: value('LAYA_MODEL', 'multilingual'),
+    apiKey: values.LAYA_API_KEY,
+    timeoutMs: Number(value('LAYA_TIMEOUT_MS', '60000')),
+    batchSize: Number(value('LAYA_BATCH_SIZE', '4')),
+    maxLen: Number(value('LAYA_MAX_LEN', '4096')),
+  },
   logLevel: parseLogLevel(value('LOG_LEVEL', 'info')),
   port: Number(value('PORT', '3000')),
   elasticsearchNode: value('ELASTICSEARCH_NODE', 'http://localhost:9200'),

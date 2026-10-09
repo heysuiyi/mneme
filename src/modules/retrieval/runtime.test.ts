@@ -57,6 +57,16 @@ describe('retrieval regressions', () => {
     expect(f.upgrades.request).toHaveBeenCalledWith('a', 1, 1);
   });
 
+  it.each([3, 4])('preserves repeated source text when joining disjoint v%s chunks', async (chunkingVersion) => {
+    const hit = { ...chunk('a', 'same'), chunkingVersion };
+    const f = fixture([hit]);
+    f.repo.currents.mockImplementation(async () => [{ documentId: 'a', version: 1, publishedAt: undefined, ingestedAt: '', activeChunkingVersion: chunkingVersion }]);
+    f.es.getWindow.mockResolvedValue([{ ...hit, content: 'prefix same' }, hit, { ...hit, content: 'same suffix' }]);
+    const result = await f.search.search({ query: 'same', limit: 1, depth: 'context' });
+    expect(result[0].content).toBe('prefix samesamesame suffix');
+    expect(f.es.getWindow).toHaveBeenCalledWith('a', 1, 0, 2, chunkingVersion);
+  });
+
   it('enforces time boundaries including unknown dates, with identical ES filters', async () => {
     const f = fixture([chunk('from', 'q', '2026-09-01T00:00:00Z'), chunk('to', 'q', '2026-09-02T00:00:00Z'), chunk('unknown', 'q')]);
     const result = await f.search.search({ query: 'q', limit: 5, time: { from: '2026-09-01T00:00:00Z', to: '2026-09-02T00:00:00Z' } });

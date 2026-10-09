@@ -3,7 +3,7 @@ import { SearchService } from '../../modules/retrieval/search.service.js';
 import { config } from '../config.js';
 import { DashScopeEmbeddingProvider, OpenAICompatibleEmbeddingProvider } from '../../modules/processing/embedding/embedding.service.js';
 import { ElasticsearchService } from '../../modules/storage/elasticsearch/elasticsearch.service.js';
-import { DefaultProcessor } from '../../modules/processing/default-processor.js';
+import { createProcessor } from '../../modules/processing/create-processor.js';
 import { prepareInput } from '../../modules/inputs/prepare.js';
 import { PgEsKnowledgeStore } from '../../modules/storage/knowledge-store.js';
 
@@ -86,7 +86,7 @@ try {
   const selected = candidates.slice(0, limit || candidates.length);
   const summary = { mode: apply ? 'apply' : 'dry-run', scope: rssMetadata ? 'rss-metadata' : host, scanned: rows.length, candidates: candidates.length, selected: selected.length, parsed: 0, reparsed: 0, rejected: 0, failed: 0, quarantined: 0 };
   const embeddings = config.embeddingProvider === 'dashscope' ? new DashScopeEmbeddingProvider() : new OpenAICompatibleEmbeddingProvider();
-  const processor = new DefaultProcessor(embeddings);
+  const processor = createProcessor(embeddings, config.chunkingStrategy, config.laya);
   const documents = new DocumentsRepository();
   const store = new PgEsKnowledgeStore(es, documents);
   const knowledge = new KnowledgeCore(processor, store, new SearchService(embeddings, es, documents));
@@ -100,7 +100,7 @@ try {
         documentId: row.documentId, url: row.canonicalUrl, title: parsed.title ?? row.title,
         publishedAt: row.publishedAt?.toISOString(), updatedAt: row.updatedAt?.toISOString(), content: parsed.content, force: true,
       });
-      const chunks = processor.preview(input);
+      const chunks = await processor.preview(input);
       if (!clean(chunks)) {
         summary.rejected += 1;
         console.log(JSON.stringify({ event: 'reparse.rejected', current: index + 1, total: selected.length, documentId: row.documentId, url: row.canonicalUrl }));

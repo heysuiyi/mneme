@@ -33,6 +33,7 @@ src/
 | 调整网页解析 | [modules/inputs/url.ts](./modules/inputs/url.ts) |
 | 调整 RSS 采集、消费与调度 | [modules/inputs/rss/](./modules/inputs/rss/) |
 | 调整切片或向量化 | [modules/processing/default-processor.ts](./modules/processing/default-processor.ts) |
+| 预算分段算法与边界评分 | [modules/processing/budget-processor.ts](./modules/processing/budget-processor.ts)、[算法说明](../docs/architecture/budget-chunking.md) |
 | 调整查重、版本发布、文档读写 | [modules/storage/knowledge-store.ts](./modules/storage/knowledge-store.ts) |
 | 调整检索与排序 | [modules/retrieval/search.service.ts](./modules/retrieval/search.service.ts) |
 | 调整 HTTP 或 MCP 契约 | [interfaces/](./interfaces/) |

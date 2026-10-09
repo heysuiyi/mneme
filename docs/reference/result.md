@@ -68,6 +68,7 @@ SDK 自身生成的协议及工具入参校验消息仍保留其默认行为，�
 | `RSS_ITEM_NOT_RETRYABLE` | 404 | 未找到可重试的失败条目 |
 | `RSS_FETCH_FAILED` | 502 | RSS 订阅源抓取或解析失败，请稍后重试 |
 | `EMBEDDING_FAILED` | 502 | 向量服务暂时不可用，请稍后重试 |
+| `BOUNDARY_SCORING_FAILED` | 502 | 切片边界评分失败，请检查 Laya 服务后重试 |
 | `ROUTE_NOT_FOUND` | 404 | 请求的接口不存在 |
 | `MCP_SESSION_REQUIRED` | 400 | 请提供 MCP 会话标识 |
 | `MCP_SESSION_NOT_FOUND` | 404 | MCP 会话不存在或已失效，请重新连接 |

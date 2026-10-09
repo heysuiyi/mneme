@@ -124,6 +124,9 @@ function freshnessBonus(source: KnowledgeChunk, enabled: boolean, now: number): 
 }
 const literal = (text: string) => text.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
 function joinWindows(chunks: KnowledgeChunk[]): string {
+  // v3/v4 store exact, disjoint source ranges, including their separators.
+  // Repeated text at a boundary is real source content, not overlap.
+  if (chunks.every((chunk) => chunk.chunkingVersion === 3 || chunk.chunkingVersion === 4)) return chunks.map((chunk) => chunk.content).join('');
   let text = '';
   for (const chunk of chunks) {
     let overlap = Math.min(text.length, chunk.content.length);

@@ -17,6 +17,7 @@ export const errorMessages = {
   RSS_SCHEDULER_RUNNING: 'RSS 调度任务正在执行',
   RSS_FETCH_FAILED: 'RSS 订阅源抓取或解析失败，请稍后重试',
   EMBEDDING_FAILED: '向量服务暂时不可用，请稍后重试',
+  BOUNDARY_SCORING_FAILED: '切片边界评分失败，请检查 Laya 服务后重试',
   SEARCH_TIME_INVALID: '时间参数格式不正确：请使用带时区的 ISO 8601 时间，且 from 必须早于 to',
   ROUTE_NOT_FOUND: '请求的接口不存在',
   MCP_SESSION_REQUIRED: '请提供 MCP 会话标识',

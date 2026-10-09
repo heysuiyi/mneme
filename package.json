@@ -9,6 +9,7 @@
     "start": "node dist/main.js",
     "db:migrate": "tsx src/modules/storage/postgres/migrate.ts",
     "test": "vitest run",
+    "laya:check": "tsx src/runtime/maintenance/check-laya-main.ts",
     "documents:backfill": "tsx src/runtime/maintenance/backfill-main.ts",
     "documents:reparse": "tsx src/runtime/maintenance/reparse-main.ts",
     "documents:prune-versions": "tsx src/runtime/maintenance/prune-versions-main.ts"

@@ -1,6 +1,9 @@
 import type { KnowledgeChunk } from './types.js';
 
 export function reconstruct(chunks: KnowledgeChunk[]): string {
+  if (chunks.every((chunk) => chunk.chunkingVersion === 3 || chunk.chunkingVersion === 4)) {
+    return [...chunks].sort((a, b) => a.chunkIndex - b.chunkIndex).map((chunk) => chunk.content).join('');
+  }
   let text = '';
   for (const chunk of [...chunks].sort((a, b) => a.chunkIndex - b.chunkIndex)) {
     // Legacy v1 used at most 120 characters of overlap. Searching beyond that
